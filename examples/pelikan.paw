@@ -1,0 +1,583 @@
+// pelikan.paw - pelikan-na-rowerze rewritten in PawLang.
+//
+// A tiny SVG parser + software renderer in pure PawLang: it parses
+// rect / circle / ellipse / polygon / line / path (M, L, Z) with
+// fill, stroke and stroke-width, rasterizes them into a framebuffer,
+// writes an ASCII PPM (P3) image and prints an ASCII-art preview.
+//
+// Usage: pelikan [input.svg] [output.ppm]
+// Defaults: examples/pelikan.svg -> pelikan.ppm
+// (P3 because PawLang strings are NUL-terminated, so no binary P6.)
+
+let fb: int[];
+let cw: int;
+let ch: int;
+let vbw: int;
+let vbh: int;
+let scan_pos: int;
+let scan_val: int;
+
+fn abs_i(v: int) -> int {
+    if (v < 0) { return 0 - v; }
+    return v;
+}
+
+fn min_i(a: int, b: int) -> int {
+    if (a < b) { return a; }
+    return b;
+}
+
+fn max_i(a: int, b: int) -> int {
+    if (a > b) { return a; }
+    return b;
+}
+
+// SVG user units -> canvas pixels.
+fn sx(x: int) -> int { return x * cw / vbw; }
+fn sy(y: int) -> int { return y * ch / vbh; }
+fn swd(w: int) -> int { return max_i(1, w * cw / vbw); }
+
+fn set_px(x: int, y: int, color: int) -> void {
+    if (x >= 0 && x < cw && y >= 0 && y < ch) {
+        fb[y * cw + x] = color;
+    }
+}
+
+fn fill_rect(x: int, y: int, w: int, h: int, color: int) -> void {
+    let yy: int = y;
+    while (yy < y + h) {
+        let xx: int = x;
+        while (xx < x + w) {
+            set_px(xx, yy, color);
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}
+
+fn stroke_rect(x: int, y: int, w: int, h: int, width: int, color: int) -> void {
+    fill_rect(x, y, w, width, color);
+    fill_rect(x, y + h - width, w, width, color);
+    fill_rect(x, y, width, h, color);
+    fill_rect(x + w - width, y, width, h, color);
+}
+
+fn stamp_disc(cx: int, cy: int, r: int, color: int) -> void {
+    if (r <= 0) {
+        set_px(cx, cy, color);
+        return;
+    }
+    let yy: int = cy - r;
+    while (yy <= cy + r) {
+        let xx: int = cx - r;
+        while (xx <= cx + r) {
+            let dx: int = xx - cx;
+            let dy: int = yy - cy;
+            if (dx * dx + dy * dy <= r * r + r) {
+                set_px(xx, yy, color);
+            }
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}
+
+// Thick line by stamping discs along the segment.
+fn line_thick(x1: int, y1: int, x2: int, y2: int, width: int, color: int) -> void {
+    let steps: int = max_i(abs_i(x2 - x1), abs_i(y2 - y1)) * 2 + 1;
+    let r: int = width / 2;
+    let i: int = 0;
+    while (i <= steps) {
+        let px: int = x1 + (x2 - x1) * i / steps;
+        let py: int = y1 + (y2 - y1) * i / steps;
+        stamp_disc(px, py, r, color);
+        i = i + 1;
+    }
+}
+
+fn ellipse_inside(px: int, py: int, cx: int, cy: int, rx: int, ry: int) -> bool {
+    if (rx <= 0 || ry <= 0) { return false; }
+    let dx: int = px - cx;
+    let dy: int = py - cy;
+    // (dx/rx)^2 + (dy/ry)^2 <= 1, scaled to stay in integers.
+    return dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry;
+}
+
+fn fill_ellipse(cx: int, cy: int, rx: int, ry: int, color: int) -> void {
+    let yy: int = cy - ry;
+    while (yy <= cy + ry) {
+        let xx: int = cx - rx;
+        while (xx <= cx + rx) {
+            if (ellipse_inside(xx, yy, cx, cy, rx, ry)) {
+                set_px(xx, yy, color);
+            }
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}
+
+fn stroke_ellipse(cx: int, cy: int, rx: int, ry: int, width: int, color: int) -> void {
+    let irx: int = max_i(0, rx - width);
+    let iry: int = max_i(0, ry - width);
+    let yy: int = cy - ry;
+    while (yy <= cy + ry) {
+        let xx: int = cx - rx;
+        while (xx <= cx + rx) {
+            if (ellipse_inside(xx, yy, cx, cy, rx, ry)) {
+                if (!ellipse_inside(xx, yy, cx, cy, irx, iry)) {
+                    set_px(xx, yy, color);
+                }
+            }
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}
+
+fn point_in_poly(xs: int[], ys: int[], px: int, py: int) -> bool {
+    let inside: bool = false;
+    let n: int = len(xs);
+    let j: int = n - 1;
+    let i: int = 0;
+    while (i < n) {
+        let xi: int = xs[i];
+        let yi: int = ys[i];
+        let xj: int = xs[j];
+        let yj: int = ys[j];
+        if ((yi > py) != (yj > py)) {
+            // px < xi + (xj-xi)*(py-yi)/(yj-yi), cross-multiplied.
+            let lhs: int = (px - xi) * (yj - yi);
+            let rhs: int = (xj - xi) * (py - yi);
+            let crosses: bool = false;
+            if (yj > yi) { crosses = lhs < rhs; }
+            if (yj < yi) { crosses = lhs > rhs; }
+            if (crosses) { inside = !inside; }
+        }
+        j = i;
+        i = i + 1;
+    }
+    return inside;
+}
+
+fn fill_polygon(xs: int[], ys: int[], color: int) -> void {
+    if (len(xs) < 3) { return; }
+    let minx: int = xs[0];
+    let maxx: int = xs[0];
+    let miny: int = ys[0];
+    let maxy: int = ys[0];
+    let i: int = 1;
+    while (i < len(xs)) {
+        minx = min_i(minx, xs[i]);
+        maxx = max_i(maxx, xs[i]);
+        miny = min_i(miny, ys[i]);
+        maxy = max_i(maxy, ys[i]);
+        i = i + 1;
+    }
+    let yy: int = miny;
+    while (yy <= maxy) {
+        let xx: int = minx;
+        while (xx <= maxx) {
+            if (point_in_poly(xs, ys, xx, yy)) {
+                set_px(xx, yy, color);
+            }
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}
+
+fn stroke_polygon(xs: int[], ys: int[], width: int, color: int) -> void {
+    let n: int = len(xs);
+    let i: int = 0;
+    while (i < n) {
+        let k: int = i + 1;
+        if (k >= n) { k = 0; }
+        line_thick(xs[i], ys[i], xs[k], ys[k], width, color);
+        i = i + 1;
+    }
+}
+
+// ---- parsing helpers ----
+
+fn is_digit(c: int) -> bool { return c >= 48 && c <= 57; }
+
+fn find_sub(hay: string, needle: string, from: int) -> int {
+    let hn: int = len(hay);
+    let nn: int = len(needle);
+    let i: int = from;
+    while (i + nn <= hn) {
+        if (substr(hay, i, nn) == needle) { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+// Parse a (possibly signed, possibly decimal) number at s[pos].
+// Result in scan_val, scan_pos moves past the number.
+fn parse_number(s: string, pos: int) -> void {
+    let n: int = len(s);
+    let i: int = pos;
+    let sign: int = 1;
+    if (i < n && char_at(s, i) == 45) {
+        sign = 0 - 1;
+        i = i + 1;
+    }
+    let val: int = 0;
+    while (i < n && is_digit(char_at(s, i))) {
+        val = val * 10 + char_at(s, i) - 48;
+        i = i + 1;
+    }
+    if (i < n && char_at(s, i) == 46) {
+        i = i + 1;
+        // Round to nearest using the first fractional digit.
+        if (i < n && is_digit(char_at(s, i))) {
+            if (char_at(s, i) >= 53) { val = val + 1; }
+            while (i < n && is_digit(char_at(s, i))) { i = i + 1; }
+        }
+    }
+    scan_val = sign * val;
+    scan_pos = i;
+}
+
+// All numbers in s, in order.
+fn all_numbers(s: string) -> int[] {
+    let out: int[] = [];
+    let n: int = len(s);
+    let i: int = 0;
+    while (i < n) {
+        let c: int = char_at(s, i);
+        if (is_digit(c) || (c == 45 && i + 1 < n && is_digit(char_at(s, i + 1)))) {
+            parse_number(s, i);
+            push(out, scan_val);
+            i = scan_pos;
+        } else {
+            i = i + 1;
+        }
+    }
+    return out;
+}
+
+// Value of attribute `name` in a tag body, "" when absent.
+// The leading space stops "x" matching inside "cx".
+fn attr_val(tag: string, name: string) -> string {
+    let key: string = " " + name + "=\"";
+    let at: int = find_sub(tag, key, 0);
+    if (at < 0) { return ""; }
+    let start: int = at + len(key);
+    let end: int = find_sub(tag, "\"", start);
+    if (end < 0) { return ""; }
+    return substr(tag, start, end - start);
+}
+
+fn attr_int(tag: string, name: string, fallback: int) -> int {
+    let v: string = attr_val(tag, name);
+    if (v == "") { return fallback; }
+    parse_number(v, 0);
+    return scan_val;
+}
+
+fn hex_val(c: int) -> int {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+// #rrggbb / #rgb / a few names -> packed RGB, -1 for none/empty.
+fn parse_color(s: string) -> int {
+    if (s == "" || s == "none") { return 0 - 1; }
+    if (char_at(s, 0) == 35) {
+        if (len(s) >= 7) {
+            let r: int = hex_val(char_at(s, 1)) * 16 + hex_val(char_at(s, 2));
+            let g: int = hex_val(char_at(s, 3)) * 16 + hex_val(char_at(s, 4));
+            let b: int = hex_val(char_at(s, 5)) * 16 + hex_val(char_at(s, 6));
+            return r * 65536 + g * 256 + b;
+        }
+        if (len(s) >= 4) {
+            let r3: int = hex_val(char_at(s, 1)) * 17;
+            let g3: int = hex_val(char_at(s, 2)) * 17;
+            let b3: int = hex_val(char_at(s, 3)) * 17;
+            return r3 * 65536 + g3 * 256 + b3;
+        }
+        return 0;
+    }
+    if (s == "white") { return 16777215; }
+    if (s == "black") { return 0; }
+    if (s == "red") { return 16711680; }
+    if (s == "green") { return 32768; }
+    if (s == "blue") { return 255; }
+    if (s == "yellow") { return 16776960; }
+    if (s == "orange") { return 16753920; }
+    if (s == "gray" || s == "grey") { return 8421504; }
+    return 0;
+}
+
+
+fn fill_of(tag: string) -> int {
+    let v: string = attr_val(tag, "fill");
+    if (v == "") { return 0; }
+    return parse_color(v);
+}
+
+fn stroke_of(tag: string) -> int {
+    return parse_color(attr_val(tag, "stroke"));
+}
+
+fn width_of(tag: string) -> int {
+    return swd(attr_int(tag, "stroke-width", 1));
+}
+
+// Path data: M/m, L/l, Z/z with absolute or relative coordinates.
+fn draw_path(d: string, fillc: int, strokec: int, width: int) -> void {
+    let n: int = len(d);
+    let i: int = 0;
+    let cmd: int = 0;
+    let curx: int = 0;
+    let cury: int = 0;
+    let startx: int = 0;
+    let starty: int = 0;
+    let have_cur: bool = false;
+    let xs: int[] = [];
+    let ys: int[] = [];
+    while (i < n) {
+        let c: int = char_at(d, i);
+        if (c == 77 || c == 109 || c == 76 || c == 108 || c == 90 || c == 122) {
+            cmd = c;
+            i = i + 1;
+            if (cmd == 90 || cmd == 122) {
+                if (have_cur && strokec >= 0) {
+                    line_thick(sx(curx), sy(cury), sx(startx), sy(starty), width, strokec);
+                }
+                if (fillc >= 0) { fill_polygon(xs, ys, fillc); }
+                curx = startx;
+                cury = starty;
+                xs = [];
+                ys = [];
+            }
+        } else {
+        if (is_digit(c) || c == 45 || c == 46) {
+            parse_number(d, i);
+            let nx: int = scan_val;
+            i = scan_pos;
+            while (i < n && !is_digit(char_at(d, i)) && char_at(d, i) != 45 && char_at(d, i) != 46) {
+                i = i + 1;
+            }
+            parse_number(d, i);
+            let ny: int = scan_val;
+            i = scan_pos;
+            if (cmd == 109 || cmd == 108) {
+                nx = curx + nx;
+                ny = cury + ny;
+            }
+            if (cmd == 77 || cmd == 109) {
+                if (fillc >= 0 && len(xs) >= 3) { fill_polygon(xs, ys, fillc); }
+                xs = [];
+                ys = [];
+                curx = nx;
+                cury = ny;
+                startx = nx;
+                starty = ny;
+                have_cur = true;
+                push(xs, sx(nx));
+                push(ys, sy(ny));
+                // Further coordinate pairs after M are implicit L.
+                if (cmd == 77) { cmd = 76; }
+                if (cmd == 109) { cmd = 108; }
+            } else {
+                if (have_cur && strokec >= 0) {
+                    line_thick(sx(curx), sy(cury), sx(nx), sy(ny), width, strokec);
+                }
+                curx = nx;
+                cury = ny;
+                have_cur = true;
+                push(xs, sx(nx));
+                push(ys, sy(ny));
+            }
+        } else {
+            i = i + 1;
+        }
+        }
+    }
+    if (fillc >= 0 && len(xs) >= 3) { fill_polygon(xs, ys, fillc); }
+}
+
+fn tag_name(tag: string) -> string {
+    let n: int = len(tag);
+    let i: int = 0;
+    while (i < n) {
+        let c: int = char_at(tag, i);
+        if (c == 32 || c == 47 || c == 9 || c == 10) {
+            return substr(tag, 0, i);
+        }
+        i = i + 1;
+    }
+    return tag;
+}
+
+fn render_svg(svg: string) -> int {
+    let shapes: int = 0;
+    let pos: int = 0;
+    let n: int = len(svg);
+    while (pos < n) {
+        let lt: int = find_sub(svg, "<", pos);
+        if (lt < 0) { return shapes; }
+        if (substr(svg, lt, 4) == "<!--") {
+            let cend: int = find_sub(svg, "-->", lt);
+            if (cend < 0) { return shapes; }
+            pos = cend + 3;
+        } else {
+            let gt: int = find_sub(svg, ">", lt);
+            if (gt < 0) { return shapes; }
+            let tag: string = substr(svg, lt + 1, gt - lt - 1);
+            pos = gt + 1;
+            let name: string = tag_name(tag);
+            let fillc: int = fill_of(tag);
+            let strokec: int = stroke_of(tag);
+            let width: int = width_of(tag);
+            if (name == "svg") {
+                let vb: int[] = all_numbers(attr_val(tag, "viewBox"));
+                if (len(vb) >= 4 && vb[2] > 0 && vb[3] > 0) {
+                    vbw = vb[2];
+                    vbh = vb[3];
+                } else {
+                    vbw = max_i(1, attr_int(tag, "width", 800));
+                    vbh = max_i(1, attr_int(tag, "height", 600));
+                }
+            }
+            if (name == "rect") {
+                let x: int = sx(attr_int(tag, "x", 0));
+                let y: int = sy(attr_int(tag, "y", 0));
+                let w: int = max_i(1, sx(attr_int(tag, "x", 0) + attr_int(tag, "width", 0)) - x);
+                let h: int = max_i(1, sy(attr_int(tag, "y", 0) + attr_int(tag, "height", 0)) - y);
+                if (fillc >= 0) { fill_rect(x, y, w, h, fillc); }
+                if (strokec >= 0) { stroke_rect(x, y, w, h, width, strokec); }
+                shapes = shapes + 1;
+            }
+            if (name == "circle" || name == "ellipse") {
+                let cx: int = sx(attr_int(tag, "cx", 0));
+                let cy: int = sy(attr_int(tag, "cy", 0));
+                let rx: int = max_i(1, sx(attr_int(tag, "rx", attr_int(tag, "r", 0))));
+                let ry: int = max_i(1, sy(attr_int(tag, "ry", attr_int(tag, "r", 0))));
+                if (fillc >= 0) { fill_ellipse(cx, cy, rx, ry, fillc); }
+                if (strokec >= 0) { stroke_ellipse(cx, cy, rx, ry, width, strokec); }
+                shapes = shapes + 1;
+            }
+            if (name == "polygon" || name == "polyline") {
+                let nums: int[] = all_numbers(attr_val(tag, "points"));
+                let xs: int[] = [];
+                let ys: int[] = [];
+                let k: int = 0;
+                while (k + 1 < len(nums)) {
+                    push(xs, sx(nums[k]));
+                    push(ys, sy(nums[k + 1]));
+                    k = k + 2;
+                }
+                if (fillc >= 0) { fill_polygon(xs, ys, fillc); }
+                if (strokec >= 0) { stroke_polygon(xs, ys, width, strokec); }
+                shapes = shapes + 1;
+            }
+            if (name == "line") {
+                if (strokec >= 0) {
+                    line_thick(sx(attr_int(tag, "x1", 0)), sy(attr_int(tag, "y1", 0)),
+                               sx(attr_int(tag, "x2", 0)), sy(attr_int(tag, "y2", 0)),
+                               width, strokec);
+                }
+                shapes = shapes + 1;
+            }
+            if (name == "path") {
+                draw_path(attr_val(tag, "d"), fillc, strokec, width);
+                shapes = shapes + 1;
+            }
+        }
+    }
+    return shapes;
+}
+
+// ---- output ----
+
+fn ppm_text() -> string {
+    let out: string = "P3\n" + int_to_str(cw) + " " + int_to_str(ch) + "\n255\n";
+    let y: int = 0;
+    while (y < ch) {
+        let row: string = "";
+        let x: int = 0;
+        while (x < cw) {
+            let p: int = fb[y * cw + x];
+            row = row + int_to_str(p / 65536) + " " +
+                  int_to_str(p / 256 % 256) + " " +
+                  int_to_str(p % 256) + " ";
+            x = x + 1;
+        }
+        out = out + row + "\n";
+        y = y + 1;
+    }
+    return out;
+}
+
+fn ascii_char(p: int) -> string {
+    let r: int = p / 65536;
+    let g: int = p / 256 % 256;
+    let b: int = p % 256;
+    if (r > 240 && g > 240 && b > 240) { return " "; }
+    if (r < 60 && g < 60 && b < 60) { return "#"; }
+    if (b > 240 && r > 140 && g > 200) { return "."; }
+    if (r > 200 && g > 180 && b < 130) { return "*"; }
+    if (r > 200 && g < 110 && b < 110) { return "R"; }
+    if (r > 200 && g > 110 && b < 110) { return "o"; }
+    if (g > 150 && r < 190 && b < 190) { return ","; }
+    if (r > 200 && g > 200 && b > 200) { return "-"; }
+    return "+";
+}
+
+fn print_ascii() -> void {
+    let cols: int = 100;
+    let rows: int = 38;
+    let ry: int = 0;
+    while (ry < rows) {
+        let line: string = "";
+        let rx: int = 0;
+        while (rx < cols) {
+            let px: int = rx * cw / cols;
+            let py: int = ry * ch / rows;
+            line = line + ascii_char(fb[py * cw + px]);
+            rx = rx + 1;
+        }
+        print(line);
+        ry = ry + 1;
+    }
+}
+
+fn main() -> int {
+    let input: string = "examples/pelikan.svg";
+    let output: string = "pelikan.ppm";
+    if (arg_count() > 1) { input = arg(1); }
+    if (arg_count() > 2) { output = arg(2); }
+    if (input == "--help") {
+        print("usage: pelikan [input.svg] [output.ppm]");
+        return 0;
+    }
+    cw = 160;
+    ch = 120;
+    vbw = 800;
+    vbh = 600;
+    fb = [];
+    let i: int = 0;
+    while (i < cw * ch) {
+        push(fb, 16777215);
+        i = i + 1;
+    }
+    let svg: string = read_file(input);
+    let shapes: int = render_svg(svg);
+    print_ascii();
+    let rc: int = write_file(output, ppm_text());
+    if (rc != 0) {
+        print("pelikan: cannot write " + output);
+        return 1;
+    }
+    say("pelikan-na-rowerze in PawLang");
+    print("shapes: " + int_to_str(shapes));
+    print("canvas: " + int_to_str(cw) + "x" + int_to_str(ch));
+    print("wrote: " + output);
+    return 0;
+}
