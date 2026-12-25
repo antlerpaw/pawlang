@@ -1,0 +1,150 @@
+// istripper-native playlist logic, rewritten in PawLang as a CLI.
+// The GTK4 player (cwelik67/istripper-nix) keeps a playlist of video
+// files from ~/Videos/istripper, plays the first one looped and cycles
+// with "next" modulo the playlist length. PawLang has no GUI or
+// directory-listing builtin yet, so the playlist lives in a text file
+// (one path per line) and this is the manager for it:
+//
+//   istripper-playlist init <playlist>
+//   istripper-playlist add  <playlist> <show...>   (video files only)
+//   istripper-playlist list <playlist>
+//   istripper-playlist play <playlist> [index]     (looped, like Gtk.Video)
+//   istripper-playlist next <playlist> <index>     (wraps around)
+//
+// It does not bypass iStripper accounts, credits or DRM; it only
+// manages paths to your own local files.
+
+fn lower(s: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c >= 65 && c <= 90) { c = c + 32; }
+        out = out + chr(c);
+        i = i + 1;
+    }
+    return out;
+}
+
+fn ends_with(s: string, suffix: string) -> bool {
+    if (len(suffix) > len(s)) { return false; }
+    return substr(s, len(s) - len(suffix), len(suffix)) == suffix;
+}
+
+// Same extensions the GTK4 player accepts, case-insensitive.
+fn is_video(path: string) -> bool {
+    let p: string = lower(path);
+    return ends_with(p, ".mp4") || ends_with(p, ".webm") ||
+           ends_with(p, ".mkv") || ends_with(p, ".mov") ||
+           ends_with(p, ".avi");
+}
+
+// Split file content into non-empty lines.
+fn load_playlist(path: string) -> string[] {
+    let content: string = read_file(path);
+    let shows: string[] = [];
+    let line: string = "";
+    let i: int = 0;
+    while (i < len(content)) {
+        let c: int = char_at(content, i);
+        if (c == 10) {
+            if (len(line) > 0) { push(shows, line); }
+            line = "";
+        } else {
+            if (c != 13) { line = line + chr(c); }
+        }
+        i = i + 1;
+    }
+    if (len(line) > 0) { push(shows, line); }
+    return shows;
+}
+
+fn save_playlist(path: string, shows: string[]) -> int {
+    let content: string = "";
+    let i: int = 0;
+    while (i < len(shows)) {
+        content = content + shows[i] + chr(10);
+        i = i + 1;
+    }
+    return write_file(path, content);
+}
+
+fn usage() -> int {
+    print("istripper-playlist: playlist manager for istripper-native (PawLang)");
+    print("  init <playlist>              create an empty playlist");
+    print("  add  <playlist> <show...>    add video files (.mp4 .webm .mkv .mov .avi)");
+    print("  list <playlist>              show the playlist");
+    print("  play <playlist> [index]      now playing (looped)");
+    print("  next <playlist> <index>      next show, wraps around");
+    return 0;
+}
+
+fn main() -> int {
+    if (arg_count() < 2) { return usage(); }
+    let cmd: string = arg(1);
+    if (cmd == "--help" || cmd == "help") { return usage(); }
+    if (arg_count() < 3) { return usage(); }
+    let path: string = arg(2);
+
+    if (cmd == "init") {
+        let empty: string[] = [];
+        save_playlist(path, empty);
+        print("created empty playlist: " + path);
+        return 0;
+    }
+
+    let shows: string[] = load_playlist(path);
+
+    if (cmd == "add") {
+        let added: int = 0;
+        let i: int = 3;
+        while (i < arg_count()) {
+            if (is_video(arg(i))) {
+                push(shows, arg(i));
+                added = added + 1;
+            } else {
+                print("skipped (not a video): " + arg(i));
+            }
+            i = i + 1;
+        }
+        save_playlist(path, shows);
+        print("added " + int_to_str(added) + " show(s), playlist has " +
+              int_to_str(len(shows)));
+        return 0;
+    }
+
+    if (cmd == "list") {
+        if (len(shows) == 0) {
+            print("playlist is empty; add shows from ~/Videos/istripper");
+            return 0;
+        }
+        let i: int = 0;
+        while (i < len(shows)) {
+            print(int_to_str(i) + ": " + shows[i]);
+            i = i + 1;
+        }
+        return 0;
+    }
+
+    if (cmd == "play" || cmd == "next") {
+        if (len(shows) == 0) {
+            print("playlist is empty; nothing to play");
+            return 1;
+        }
+        let index: int = 0;
+        if (arg_count() > 3) { index = str_to_int(arg(3)); }
+        if (cmd == "next") {
+            // Same wrap-around as the player's on_next.
+            index = (index + 1) % len(shows);
+        } else {
+            index = index % len(shows);
+            if (index < 0) { index = index + len(shows); }
+        }
+        print("now playing [" + int_to_str(index) + "]: " + shows[index] +
+              " (loop)");
+        return 0;
+    }
+
+    print("unknown command: " + cmd);
+    return usage();
+}

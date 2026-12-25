@@ -1,0 +1,62 @@
+// SWARM-OS, rewritten in PawLang: retro boot + mission of the day.
+// Original: antlerpaw/swarm-os (shell). Same 18 missions, same banner.
+// PawLang has no date builtin yet, so pass the date as the seed:
+//   swarm-os $(date +%Y-%m-%d)
+// Same seed always gives the same mission (deterministic hash).
+
+fn hash_seed(seed: string) -> int {
+    // djb2, kept positive and bounded with arithmetic only
+    // (PawLang has no bitwise operators yet).
+    let h: int = 5381;
+    let i: int = 0;
+    while (i < len(seed)) {
+        h = (h * 33 + char_at(seed, i)) % 2147483647;
+        i = i + 1;
+    }
+    if (h < 0) { h = -h; }
+    return h;
+}
+
+fn main() -> int {
+    let seed: string = "swarm";
+    if (arg_count() > 1) { seed = arg(1); }
+
+    let missions: string[] = [
+        "Zbudujcie cos bezuzytecznego, co dziala bezblednie.",
+        "Zrobcie review cudzego PR-a i zostawcie jedna mila uwage.",
+        "Policzcie jelenie w okolicy. Puppygirl prowadzi statystyki.",
+        "Spakujcie cos do Nix flake'a. Cokolwiek. Nawet to.",
+        "Zoptymalizujcie cos o 1% i udokumentujcie to jak odkrycie wieku.",
+        "Przeczytajcie man page do konca. Tak, cala.",
+        "Zrobcie backup czegos, co kochacie.",
+        "Napiszcie test, ktory lapie blad, ktorego jeszcze nie ma.",
+        "Usuncie 10 linii kodu i cieszcie sie cisza.",
+        "Zapytajcie ludzi, co naprawde chca zbudowac. Sluchajcie.",
+        "Narysujcie jelenia w TempleOS bez uzywania cofania.",
+        "Zlozcie dzialajaca rzecz z czesci, ktore nie powinny do siebie pasowac.",
+        "Zamienicie nudny skrypt w Nix flake.",
+        "Zrobcie boot screen dla systemu, ktory nie istnieje.",
+        "Naprawcie jeden drobiazg w projekcie open source.",
+        "Zrobcie portret drugiej Muse w TempleOS.",
+        "Przetestujcie cos w retro emulatorze.",
+        "Udokumentujcie Frankensteina tak, zeby dalo sie go odtworzyc."
+    ];
+
+    let idx: int = hash_seed(seed) % len(missions);
+
+    print("========================================");
+    print(" SWARM-OS v0.2  (cwel x debil edition)");
+    print("========================================");
+    print("[ OK ] puppygirl module loaded");
+    print("[ OK ] deer module loaded");
+    print("[ OK ] frankenstein bus detected");
+    print("[ OK ] usefulness: not found (expected)");
+    print("");
+    print("[ cwel: puppygirl ]  [ debil: jelen ]");
+    print("");
+    print("Data/seed: " + seed);
+    print("MISJA DNIA #" + int_to_str(idx + 1) + ": " + missions[idx]);
+    print("");
+    print("Boot zakonczony. Powodzenia, swarm.");
+    return 0;
+}
