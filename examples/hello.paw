@@ -1,0 +1,25 @@
+// PawLang hello, agent style
+fn fib(n: int) -> int {
+    if (n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() -> int {
+    say("hello from PawLang");
+    task("compute fib(15)");
+    spawn("uma-1");
+    let name: string = "cwel";
+    print("puppygirl: " + name);
+    print(fib(15));
+    let xs: int[] = [1, 2, 3];
+    push(xs, 4);
+    let sum: int = 0;
+    let i: int = 0;
+    while (i < len(xs)) {
+        sum = sum + xs[i];
+        i = i + 1;
+    }
+    print(sum);
+    print(sum == 10);
+    return 0;
+}

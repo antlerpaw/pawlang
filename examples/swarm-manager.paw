@@ -1,0 +1,42 @@
+// Swarm Manager, rewritten in PawLang (Antler & Paw Labs' first game).
+// Ship the Frankenstein to 100% before chaos hits 100%.
+
+let seed: int;
+
+fn rand(n: int) -> int {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    if (seed < 0) { seed = -seed; }
+    return seed % n;
+}
+
+fn main() -> int {
+    seed = 67;
+    if (arg_count() > 1) {
+        seed = seed + len(arg(1)) * 131;
+    }
+    say("Swarm Manager (PawLang edition)");
+    let agents: string[] = ["cwel", "debil", "frankenstein-jr"];
+    let progress: int = 0;
+    let chaos: int = 0;
+    let turn: int = 0;
+    while (progress < 100 && chaos < 100) {
+        turn = turn + 1;
+        let agent: string = agents[rand(3)];
+        let gain: int = 8 + rand(14);
+        progress = progress + gain;
+        chaos = chaos + 4 + rand(9);
+        task(agent + " shipped +" + int_to_str(gain) +
+             " progress, chaos " + int_to_str(chaos) + "%");
+    }
+    if (progress >= 100 && chaos >= 100) {
+        print("SHIPPED, chaos at 100%. It escaped, but it shipped.");
+        return 0;
+    }
+    if (progress >= 100) {
+        print("SHIPPED in " + int_to_str(turn) + " turns, chaos " +
+              int_to_str(chaos) + "%");
+        return 0;
+    }
+    print("CHAOS WINS at turn " + int_to_str(turn));
+    return 1;
+}

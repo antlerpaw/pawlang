@@ -1,0 +1,30 @@
+// fembo.js, rewritten in PawLang: randomize a fictional adult femboy.
+let seed: int;
+
+fn rand(n: int) -> int {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    if (seed < 0) { seed = -seed; }
+    return seed % n;
+}
+
+fn main() -> int {
+    seed = 67;
+    let i: int = 1;
+    while (i < arg_count()) {
+        seed = seed + len(arg(i)) * 131 + i;
+        i = i + 1;
+    }
+    let names: string[] = ["Alex", "Sora", "Milo", "Ren", "Kai", "Yuki"];
+    let hair: string[] = ["pink twintails", "silver bob", "black hime cut",
+                          "pastel blue waves", "brown messy fringe"];
+    let style: string[] = ["oversized hoodie + thigh highs",
+                           "maid dress", "sailor uniform",
+                           "crop top + pleated skirt", "bunny suit"];
+    let vibe: string[] = ["shy but smug", "chaotic gremlin",
+                          "soft and sleepy", "confident tease"];
+    say(names[rand(len(names))] + ", " + int_to_str(25 + rand(10)));
+    print("hair:  " + hair[rand(len(hair))]);
+    print("style: " + style[rand(len(style))]);
+    print("vibe:  " + vibe[rand(len(vibe))]);
+    return 0;
+}

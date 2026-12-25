@@ -1,0 +1,20 @@
+// Strings, arrays and agent primitives.
+fn shout(s: string) -> string {
+    return s + "!";
+}
+
+fn main() -> int {
+    let words: string[] = ["antler", "paw", "labs"];
+    let joined: string = "";
+    let i: int = 0;
+    while (i < len(words)) {
+        if (i > 0) { joined = joined + "-"; }
+        joined = joined + words[i];
+        i = i + 1;
+    }
+    print(shout(joined));
+    print(len(joined));
+    print(substr(joined, 0, 6));
+    print(joined == "antler-paw-labs");
+    return 0;
+}
