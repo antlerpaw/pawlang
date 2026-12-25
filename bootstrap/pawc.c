@@ -481,13 +481,16 @@ static int expr_type(Node *e) {
     case N_CALL: {
         const char *n = e->text;
         if (!strcmp(n, "len") || !strcmp(n, "char_at") ||
-            !strcmp(n, "write_file") || !strcmp(n, "arg_count")) return 1;
+            !strcmp(n, "write_file") || !strcmp(n, "arg_count") ||
+            !strcmp(n, "str_to_int")) return 1;
         if (!strcmp(n, "substr") || !strcmp(n, "chr") ||
             !strcmp(n, "int_to_str") || !strcmp(n, "read_file") ||
-            !strcmp(n, "arg")) return 2;
+            !strcmp(n, "arg") || !strcmp(n, "read_line") ||
+            !strcmp(n, "read_bytes")) return 2;
+        if (!strcmp(n, "stdin_eof")) return 3;
         if (!strcmp(n, "print") || !strcmp(n, "say") || !strcmp(n, "task") ||
             !strcmp(n, "spawn") || !strcmp(n, "push") ||
-            !strcmp(n, "exit")) return 0;
+            !strcmp(n, "write_stdout") || !strcmp(n, "exit")) return 0;
         Node *f = find_fn(n);
         return f ? (int)f->val : 1;
     }
@@ -540,6 +543,11 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "push")) sym = "paw_array_push";
     else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
     else if (!strcmp(n, "arg")) sym = "paw_arg";
+    else if (!strcmp(n, "read_line")) sym = "paw_read_line";
+    else if (!strcmp(n, "read_bytes")) sym = "paw_read_bytes";
+    else if (!strcmp(n, "stdin_eof")) sym = "paw_stdin_eof";
+    else if (!strcmp(n, "write_stdout")) sym = "paw_write_stdout";
+    else if (!strcmp(n, "str_to_int")) sym = "paw_str_to_int";
     else if (!strcmp(n, "exit")) sym = "paw_exit";
     else {
         if (!find_fn(n)) die("unknown function", n);
@@ -837,7 +845,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (!strcmp(argv[i], "--version")) {
-            printf("pawc 0.1.0\n");
+            printf("pawc 0.2.0\n");
             return 0;
         }
         if (!strcmp(argv[i], "-o") && i + 1 < argc) output = argv[++i];

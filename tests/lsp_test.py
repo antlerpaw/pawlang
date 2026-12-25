@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Drive paw-lsp over stdio with real LSP framing and check replies."""
+import json
+import subprocess
+import sys
+
+proc = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE)
+
+
+def send(obj):
+    body = json.dumps(obj).encode()
+    proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    proc.stdin.flush()
+
+
+def recv():
+    length = None
+    while True:
+        line = proc.stdout.readline()
+        if not line:
+            raise AssertionError("server closed stdout")
+        line = line.strip()
+        if not line:
+            break
+        if line.lower().startswith(b"content-length:"):
+            length = int(line.split(b":", 1)[1])
+    return json.loads(proc.stdout.read(length))
+
+
+send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+      "params": {"capabilities": {}}})
+r = recv()
+assert r["id"] == 1, r
+caps = r["result"]["capabilities"]
+assert caps["hoverProvider"] and caps["definitionProvider"], caps
+assert r["result"]["serverInfo"]["name"] == "paw-lsp", r
+
+send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+
+doc = ("fn fib(n: int) -> int {\n"
+       "    return fib(n);\n"
+       "}\n"
+       "fn main() -> int {\n"
+       "    let x: banana = 1;\n"
+       "    print(fib(3));\n"
+       "    return 0;\n"
+       "}\n")
+uri = "file:///tmp/test.paw"
+send({"jsonrpc": "2.0", "method": "textDocument/didOpen",
+      "params": {"textDocument": {"uri": uri, "languageId": "paw",
+                                  "version": 1, "text": doc}}})
+r = recv()
+assert r["method"] == "textDocument/publishDiagnostics", r
+diags = r["params"]["diagnostics"]
+assert len(diags) == 1, diags
+assert "unknown type 'banana'" in diags[0]["message"], diags
+assert diags[0]["range"]["start"] == {"line": 4, "character": 11}, diags
+
+# hover over print (line 5)
+send({"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 5, "character": 5}}})
+r = recv()
+assert "print(x)" in r["result"]["contents"]["value"], r
+
+# definition of fib call (line 5, inside "fib")
+send({"jsonrpc": "2.0", "id": 3, "method": "textDocument/definition",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 5, "character": 11}}})
+r = recv()
+assert r["result"]["uri"] == uri, r
+assert r["result"]["range"]["start"] == {"line": 0, "character": 3}, r
+
+# completion includes builtins and document functions
+send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 6, "character": 4}}})
+r = recv()
+labels = [i["label"] for i in r["result"]]
+for want in ("fn", "say", "spawn", "read_line", "fib", "main"):
+    assert want in labels, (want, labels)
+
+# didChange to a clean doc clears diagnostics
+clean = doc.replace("banana", "int")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 2},
+                 "contentChanges": [{"text": clean}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+
+send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
+r = recv()
+assert r["id"] == 5 and r["result"] is None, r
+send({"jsonrpc": "2.0", "method": "exit", "params": None})
+assert proc.wait(timeout=10) == 0
+print("LSP TESTS PASSED")

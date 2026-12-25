@@ -9,15 +9,20 @@ the tools agents build. It has first-class agent primitives
 lexer, recursive-descent parser and an x86-64 assembly code
 generator. **No LLVM, no transpiling to another language.**
 
-The compiler is self-hosted:
+The compiler is self-hosted, and the self-hosted compiler is the
+**main implementation**. The C compiler is only a bootstrap,
+kept on the side:
 
 | Stage | What | Source |
 |---|---|---|
-| 0 | Bootstrap compiler in C | `src/pawc.c` |
-| 1 | Compiler written in PawLang, compiled by stage 0 | `selfhost/pawc.paw` |
+| 0 | Bootstrap compiler in C (side quest, ~850 lines) | `bootstrap/pawc.c` |
+| 1 | **Main compiler, written in PawLang**, compiled by stage 0 | `compiler/pawc.paw` |
 | 2 | Stage 1 compiling itself | byte-identical assembly to stage 1 (verified fixed point) |
 
-The installed `pawc` is the self-hosted compiler.
+The installed `pawc` is stage 1. New language features land in
+`compiler/pawc.paw` first; `bootstrap/pawc.c` is then kept in sync
+just enough to bootstrap it. The small C runtime linked into every
+program lives in `runtime/runtime.c`.
 
 ## Hello, agent
 
@@ -47,8 +52,9 @@ fn main() -> int {
   `!`, unary `-`. `+` concatenates strings, `==` compares them.
 - Globals with constant initializers; locals with `let x: int = 0;`.
 - Builtins: `print`, `say`, `task`, `spawn`, `len`, `push`,
-  `char_at`, `substr`, `chr`, `int_to_str`, `read_file`,
-  `write_file`, `arg_count`, `arg`, `exit`.
+  `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
+  `read_file`, `write_file`, `read_line`, `read_bytes`,
+  `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`.
 - `//` comments. One file per program (for now).
 
 ## Build and run
@@ -68,11 +74,11 @@ byte-identical assembly (`checkPhase`).
 Without Nix, any C compiler works for bootstrapping:
 
 ```sh
-cc -O2 -o pawc-bootstrap src/pawc.c
-./pawc-bootstrap selfhost/pawc.paw -o pawc.s
-cc -O2 -o pawc pawc.s src/runtime.c
+cc -O2 -o pawc-bootstrap bootstrap/pawc.c
+./pawc-bootstrap compiler/pawc.paw -o pawc.s
+cc -O2 -o pawc pawc.s runtime/runtime.c
 ./pawc examples/hello.paw -o hello.s
-cc -O2 -o hello hello.s src/runtime.c
+cc -O2 -o hello hello.s runtime/runtime.c
 ./hello
 ```
 
@@ -81,6 +87,22 @@ Run the test suite (bootstrap, examples, fixed point):
 ```sh
 ./tests/run.sh
 ```
+
+## LSP server
+
+`paw-lsp` is a Language Server for PawLang, written in PawLang
+(`lsp/paw-lsp.paw`), speaking JSON-RPC over stdio. It provides
+diagnostics on open/change (unterminated strings, unbalanced
+brackets, unknown types, duplicate functions), hover (builtins and
+function signatures), completion and go-to-definition. The Nix
+package installs it as `paw-lsp`; point your editor at it for
+`.paw` files. Note: positions count bytes, which matches ASCII
+sources (LSP nominally counts UTF-16 code units).
+
+## Editor syntax highlighting
+
+- GNU nano: [cwelik67/pawlang-nano](https://github.com/cwelik67/pawlang-nano)
+- VS Code: [cwelik67/vscode-pawlang](https://github.com/cwelik67/vscode-pawlang)
 
 ## buildPawPackage
 

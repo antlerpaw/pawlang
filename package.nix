@@ -2,18 +2,21 @@
 
 stdenv.mkDerivation {
   pname = "pawlang";
-  version = "0.1.0";
+  version = "0.2.0";
   src = ./.;
 
-  # Stage 0: bootstrap compiler in C.
-  # Stage 1: that compiler compiles the PawLang compiler written
-  #          in PawLang (selfhost/pawc.paw).
-  # The installed `pawc` is the self-hosted compiler.
+  # The main implementation is compiler/pawc.paw, written in
+  # PawLang. bootstrap/pawc.c exists only to bootstrap it:
+  # stage 0 (C) compiles compiler/pawc.paw into stage 1, and
+  # stage 1 (self-hosted) is the installed `pawc`. It also
+  # compiles the LSP server (lsp/paw-lsp.paw, written in PawLang).
   buildPhase = ''
     runHook preBuild
-    $CC -O2 -Wall -o pawc-bootstrap src/pawc.c
-    ./pawc-bootstrap selfhost/pawc.paw -o pawc.s
-    $CC -O2 -o pawc pawc.s src/runtime.c
+    $CC -O2 -Wall -o pawc-bootstrap bootstrap/pawc.c
+    ./pawc-bootstrap compiler/pawc.paw -o pawc.s
+    $CC -O2 -o pawc pawc.s runtime/runtime.c
+    ./pawc lsp/paw-lsp.paw -o paw-lsp.s
+    $CC -O2 -o paw-lsp paw-lsp.s runtime/runtime.c
     runHook postBuild
   '';
 
@@ -22,10 +25,10 @@ stdenv.mkDerivation {
   doCheck = true;
   checkPhase = ''
     runHook preCheck
-    ./pawc selfhost/pawc.paw -o pawc-stage2.s
+    ./pawc compiler/pawc.paw -o pawc-stage2.s
     cmp pawc.s pawc-stage2.s
     ./pawc examples/hello.paw -o hello.s
-    $CC -O2 -o hello hello.s src/runtime.c
+    $CC -O2 -o hello hello.s runtime/runtime.c
     ./hello | grep -q "610"
     runHook postCheck
   '';
@@ -33,9 +36,11 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
     install -Dm755 pawc $out/bin/pawc
+    install -Dm755 paw-lsp $out/bin/paw-lsp
     install -Dm755 pawc-bootstrap $out/bin/pawc-bootstrap
-    install -Dm644 src/runtime.c $out/share/pawlang/runtime.c
-    install -Dm644 selfhost/pawc.paw $out/share/pawlang/pawc.paw
+    install -Dm644 runtime/runtime.c $out/share/pawlang/runtime.c
+    install -Dm644 compiler/pawc.paw $out/share/pawlang/pawc.paw
+    install -Dm644 lsp/paw-lsp.paw $out/share/pawlang/paw-lsp.paw
     cat > $out/bin/paw <<EOF
     #!/bin/sh
     # paw - PawLang driver: compile and optionally run a .paw file.

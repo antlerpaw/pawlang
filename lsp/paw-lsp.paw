@@ -1,0 +1,598 @@
+// paw-lsp - PawLang Language Server, written in PawLang.
+// JSON-RPC over stdio (LSP base protocol, Content-Length framing).
+//
+// Supported:
+//   initialize / initialized / shutdown / exit
+//   textDocument/didOpen, didChange (full sync), didClose
+//     -> textDocument/publishDiagnostics (lexical + structural checks:
+//        unterminated strings, unbalanced brackets, unknown types,
+//        duplicate function definitions)
+//   textDocument/hover        (builtins and function signatures)
+//   textDocument/completion   (keywords, types, builtins, doc functions)
+//   textDocument/definition   (go to fn definition in the document)
+
+let doc_uri: string;
+let doc_text: string;
+let shutdown_seen: bool;
+
+fn is_alpha(c: int) -> bool {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+}
+fn is_digit(c: int) -> bool { return c >= 48 && c <= 57; }
+fn is_ident(c: int) -> bool { return is_alpha(c) || is_digit(c); }
+
+// ---------- JSON helpers ----------
+
+fn json_escape(s: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c == 34) { out = out + "\\\""; }
+        else { if (c == 92) { out = out + "\\\\"; }
+        else { if (c == 10) { out = out + "\\n"; }
+        else { if (c == 13) { out = out + "\\r"; }
+        else { if (c == 9) { out = out + "\\t"; }
+        else { if (c < 32) { out = out + "\\u00" + chr(48 + c / 16) + chr(48 + c % 16); }
+        else { out = out + chr(c); } } } } } }
+        i = i + 1;
+    }
+    return out;
+}
+
+fn find_sub(hay: string, needle: string, from: int) -> int {
+    let hn: int = len(hay);
+    let nn: int = len(needle);
+    let i: int = from;
+    while (i + nn <= hn) {
+        let j: int = 0;
+        let ok: bool = true;
+        while (j < nn) {
+            if (char_at(hay, i + j) != char_at(needle, j)) { ok = false; }
+            j = j + 1;
+        }
+        if (ok) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn hex_val(c: int) -> int {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+fn utf8_encode(cp: int) -> string {
+    if (cp < 128) { return chr(cp); }
+    if (cp < 2048) {
+        return chr(192 + cp / 64) + chr(128 + cp % 64);
+    }
+    return chr(224 + cp / 4096) + chr(128 + (cp / 64) % 64) +
+           chr(128 + cp % 64);
+}
+
+// Parse a JSON string starting at the opening quote index q.
+fn parse_json_string(json: string, q: int) -> string {
+    let out: string = "";
+    let i: int = q + 1;
+    while (i < len(json)) {
+        let c: int = char_at(json, i);
+        if (c == 34) { return out; }
+        if (c == 92 && i + 1 < len(json)) {
+            let e: int = char_at(json, i + 1);
+            if (e == 110) { out = out + chr(10); i = i + 2; }
+            else { if (e == 116) { out = out + chr(9); i = i + 2; }
+            else { if (e == 114) { out = out + chr(13); i = i + 2; }
+            else { if (e == 117 && i + 5 < len(json)) {
+                let cp: int = hex_val(char_at(json, i + 2)) * 4096 +
+                              hex_val(char_at(json, i + 3)) * 256 +
+                              hex_val(char_at(json, i + 4)) * 16 +
+                              hex_val(char_at(json, i + 5));
+                i = i + 6;
+                // Surrogate pair: \uD83D\uDC3E style.
+                if (cp >= 55296 && cp <= 56319 && i + 5 < len(json) &&
+                    char_at(json, i) == 92 && char_at(json, i + 1) == 117) {
+                    let lo: int = hex_val(char_at(json, i + 2)) * 4096 +
+                                  hex_val(char_at(json, i + 3)) * 256 +
+                                  hex_val(char_at(json, i + 4)) * 16 +
+                                  hex_val(char_at(json, i + 5));
+                    if (lo >= 56320 && lo <= 57343) {
+                        cp = 65536 + (cp - 55296) * 1024 + (lo - 56320);
+                        i = i + 6;
+                    }
+                }
+                if (cp >= 65536) {
+                    out = out + chr(240 + cp / 262144) +
+                          chr(128 + (cp / 4096) % 64) +
+                          chr(128 + (cp / 64) % 64) + chr(128 + cp % 64);
+                } else {
+                    out = out + utf8_encode(cp);
+                }
+            }
+            else { out = out + chr(e); i = i + 2; } } } }
+        } else {
+            out = out + chr(c);
+            i = i + 1;
+        }
+    }
+    return out;
+}
+
+// Value of "key": "..." (first occurrence), or "" if absent.
+fn extract_string(json: string, key: string) -> string {
+    let at: int = find_sub(json, "\"" + key + "\"", 0);
+    if (at < 0) { return ""; }
+    let colon: int = find_sub(json, ":", at);
+    if (colon < 0) { return ""; }
+    let q: int = find_sub(json, "\"", colon);
+    if (q < 0) { return ""; }
+    return parse_json_string(json, q);
+}
+
+fn extract_int(json: string, key: string, fallback: int) -> int {
+    let at: int = find_sub(json, "\"" + key + "\"", 0);
+    if (at < 0) { return fallback; }
+    let colon: int = find_sub(json, ":", at);
+    if (colon < 0) { return fallback; }
+    let i: int = colon + 1;
+    while (i < len(json) && char_at(json, i) == 32) { i = i + 1; }
+    let neg: bool = false;
+    if (i < len(json) && char_at(json, i) == 45) { neg = true; i = i + 1; }
+    let v: int = 0;
+    let any: bool = false;
+    while (i < len(json) && is_digit(char_at(json, i))) {
+        v = v * 10 + char_at(json, i) - 48;
+        any = true;
+        i = i + 1;
+    }
+    if (!any) { return fallback; }
+    if (neg) { return 0 - v; }
+    return v;
+}
+
+// Raw JSON token for "id" (number or quoted string), "null" if absent.
+fn extract_id(json: string) -> string {
+    let at: int = find_sub(json, "\"id\"", 0);
+    if (at < 0) { return "null"; }
+    let colon: int = find_sub(json, ":", at);
+    if (colon < 0) { return "null"; }
+    let i: int = colon + 1;
+    while (i < len(json) && char_at(json, i) == 32) { i = i + 1; }
+    if (i >= len(json)) { return "null"; }
+    if (char_at(json, i) == 34) {
+        return "\"" + json_escape(parse_json_string(json, i)) + "\"";
+    }
+    let start: int = i;
+    while (i < len(json) && (is_digit(char_at(json, i)) ||
+           char_at(json, i) == 45)) {
+        i = i + 1;
+    }
+    if (i == start) { return "null"; }
+    return substr(json, start, i - start);
+}
+
+fn send_message(body: string) -> void {
+    write_stdout("Content-Length: " + int_to_str(len(body)) +
+                 "\r\n\r\n" + body);
+}
+
+fn send_result(id: string, result: string) -> void {
+    send_message("{\"jsonrpc\":\"2.0\",\"id\":" + id +
+                 ",\"result\":" + result + "}");
+}
+
+// ---------- document analysis ----------
+
+fn is_type_name(w: string) -> bool {
+    return w == "int" || w == "string" || w == "bool" || w == "void";
+}
+
+fn builtin_doc(w: string) -> string {
+    if (w == "print") { return "print(x) - print a value with a newline"; }
+    if (w == "say") { return "say(msg: string) - agent primitive: say something"; }
+    if (w == "task") { return "task(name: string) - agent primitive: start a task"; }
+    if (w == "spawn") { return "spawn(name: string) - agent primitive: spawn a uma"; }
+    if (w == "len") { return "len(x) -> int - length of string or array"; }
+    if (w == "push") { return "push(arr, value) - append to a dynamic array"; }
+    if (w == "char_at") { return "char_at(s: string, i: int) -> int - byte at index"; }
+    if (w == "substr") { return "substr(s: string, start: int, len: int) -> string"; }
+    if (w == "chr") { return "chr(c: int) -> string - one-byte string"; }
+    if (w == "int_to_str") { return "int_to_str(n: int) -> string"; }
+    if (w == "str_to_int") { return "str_to_int(s: string) -> int"; }
+    if (w == "read_file") { return "read_file(path: string) -> string"; }
+    if (w == "write_file") { return "write_file(path: string, content: string) -> int"; }
+    if (w == "read_line") { return "read_line() -> string - one line from stdin"; }
+    if (w == "read_bytes") { return "read_bytes(n: int) -> string - n bytes from stdin"; }
+    if (w == "stdin_eof") { return "stdin_eof() -> bool"; }
+    if (w == "write_stdout") { return "write_stdout(s: string) - write without newline, flush"; }
+    if (w == "arg") { return "arg(i: int) -> string - command line argument"; }
+    if (w == "arg_count") { return "arg_count() -> int"; }
+    if (w == "exit") { return "exit(code: int)"; }
+    return "";
+}
+
+fn diag_json(line: int, col: int, end_col: int, msg: string) -> string {
+    return "{\"range\":{\"start\":{\"line\":" + int_to_str(line) +
+        ",\"character\":" + int_to_str(col) +
+        "},\"end\":{\"line\":" + int_to_str(line) +
+        ",\"character\":" + int_to_str(end_col) +
+        "}},\"severity\":1,\"source\":\"paw-lsp\",\"message\":\"" +
+        json_escape(msg) + "\"}";
+}
+
+// Structural diagnostics: unterminated strings, unbalanced brackets,
+// unknown type names after ':' or '->', duplicate fn definitions.
+fn diagnostics(text: string) -> string {
+    let diags: string = "";
+    let count: int = 0;
+    let stack_c: int[] = [];
+    let stack_line: int[] = [];
+    let stack_col: int[] = [];
+    let fn_names: string[] = [];
+    let i: int = 0;
+    let line: int = 0;
+    let col: int = 0;
+    let prev_word: string = "";
+    let prev_sym: string = "";
+    while (i < len(text)) {
+        let c: int = char_at(text, i);
+        if (c == 10) { line = line + 1; col = 0; i = i + 1; }
+        else { if (c == 47 && i + 1 < len(text) && char_at(text, i + 1) == 47) {
+            while (i < len(text) && char_at(text, i) != 10) {
+                i = i + 1; col = col + 1;
+            }
+        }
+        else { if (c == 34) {
+            let sline: int = line;
+            let scol: int = col;
+            i = i + 1; col = col + 1;
+            let closed: bool = false;
+            while (i < len(text) && char_at(text, i) != 10) {
+                if (char_at(text, i) == 92) { i = i + 2; col = col + 2; }
+                else { if (char_at(text, i) == 34) {
+                    closed = true; i = i + 1; col = col + 1;
+                    // break out by jumping to a sentinel check below
+                    i = i + 100000000;
+                } else { i = i + 1; col = col + 1; } }
+            }
+            if (i >= 100000000) { i = i - 100000000; }
+            if (!closed) {
+                if (count > 0) { diags = diags + ","; }
+                diags = diags + diag_json(sline, scol, col,
+                                          "unterminated string literal");
+                count = count + 1;
+            }
+            prev_word = "";
+            prev_sym = "string";
+        }
+        else { if (is_alpha(c)) {
+            let start: int = i;
+            let scol2: int = col;
+            while (i < len(text) && is_ident(char_at(text, i))) {
+                i = i + 1; col = col + 1;
+            }
+            let word: string = substr(text, start, i - start);
+            if (prev_sym == ":" || prev_sym == "->") {
+                if (!is_type_name(word)) {
+                    if (count > 0) { diags = diags + ","; }
+                    diags = diags + diag_json(line, scol2, col,
+                                              "unknown type '" + word + "'");
+                    count = count + 1;
+                }
+            }
+            if (prev_word == "fn") {
+                let dup: bool = false;
+                let k: int = 0;
+                while (k < len(fn_names)) {
+                    if (fn_names[k] == word) { dup = true; }
+                    k = k + 1;
+                }
+                if (dup) {
+                    if (count > 0) { diags = diags + ","; }
+                    diags = diags + diag_json(line, scol2, col,
+                        "duplicate function '" + word + "'");
+                    count = count + 1;
+                } else {
+                    push(fn_names, word);
+                }
+            }
+            prev_word = word;
+            prev_sym = "";
+        }
+        else { if (c == 40 || c == 123 || c == 91) {
+            push(stack_c, c);
+            push(stack_line, line);
+            push(stack_col, col);
+            prev_word = "";
+            prev_sym = chr(c);
+            i = i + 1; col = col + 1;
+        }
+        else { if (c == 41 || c == 125 || c == 93) {
+            let want: int = 40;
+            if (c == 125) { want = 123; }
+            if (c == 93) { want = 91; }
+            if (len(stack_c) == 0 || stack_c[len(stack_c) - 1] != want) {
+                if (count > 0) { diags = diags + ","; }
+                diags = diags + diag_json(line, col, col + 1,
+                                          "unmatched '" + chr(c) + "'");
+                count = count + 1;
+            } else {
+                // pop: rebuild without last element
+                let nc: int[] = [];
+                let nl: int[] = [];
+                let nco: int[] = [];
+                let k2: int = 0;
+                while (k2 < len(stack_c) - 1) {
+                    push(nc, stack_c[k2]);
+                    push(nl, stack_line[k2]);
+                    push(nco, stack_col[k2]);
+                    k2 = k2 + 1;
+                }
+                stack_c = nc;
+                stack_line = nl;
+                stack_col = nco;
+            }
+            prev_word = "";
+            prev_sym = chr(c);
+            i = i + 1; col = col + 1;
+        }
+        else { if (c == 45 && i + 1 < len(text) && char_at(text, i + 1) == 62) {
+            prev_word = "";
+            prev_sym = "->";
+            i = i + 2; col = col + 2;
+        }
+        else {
+            if (c != 32 && c != 9 && c != 13) {
+                prev_word = "";
+                prev_sym = chr(c);
+            }
+            i = i + 1; col = col + 1;
+        } } } } } } }
+    }
+    let k3: int = 0;
+    while (k3 < len(stack_c)) {
+        if (count > 0) { diags = diags + ","; }
+        diags = diags + diag_json(stack_line[k3], stack_col[k3],
+                                  stack_col[k3] + 1,
+                                  "unclosed '" + chr(stack_c[k3]) + "'");
+        count = count + 1;
+        k3 = k3 + 1;
+    }
+    return "[" + diags + "]";
+}
+
+fn publish_diagnostics(uri: string, text: string) -> void {
+    send_message("{\"jsonrpc\":\"2.0\",\"method\":" +
+        "\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"" +
+        json_escape(uri) + "\",\"diagnostics\":" +
+        diagnostics(text) + "}}");
+}
+
+// Offset of (line, character) in text; character counts bytes,
+// which matches ASCII source (LSP counts UTF-16 units; close enough
+// for PawLang sources, noted in README).
+fn offset_at(text: string, want_line: int, want_col: int) -> int {
+    let i: int = 0;
+    let line: int = 0;
+    while (i < len(text) && line < want_line) {
+        if (char_at(text, i) == 10) { line = line + 1; }
+        i = i + 1;
+    }
+    return i + want_col;
+}
+
+fn word_at(text: string, offset: int) -> string {
+    if (offset > len(text)) { offset = len(text); }
+    let start: int = offset;
+    while (start > 0 && is_ident(char_at(text, start - 1))) {
+        start = start - 1;
+    }
+    let end: int = offset;
+    while (end < len(text) && is_ident(char_at(text, end))) {
+        end = end + 1;
+    }
+    if (end <= start) { return ""; }
+    return substr(text, start, end - start);
+}
+
+// Find "fn <name>" definition: returns signature text, and sets
+// globals def_line/def_col via return encoding "line:col:signature".
+fn find_definition(text: string, name: string) -> string {
+    let i: int = 0;
+    let line: int = 0;
+    let col: int = 0;
+    while (i < len(text)) {
+        let c: int = char_at(text, i);
+        if (c == 10) { line = line + 1; col = 0; i = i + 1; }
+        else { if (is_alpha(c)) {
+            let start: int = i;
+            let scol: int = col;
+            while (i < len(text) && is_ident(char_at(text, i))) {
+                i = i + 1; col = col + 1;
+            }
+            let word: string = substr(text, start, i - start);
+            if (word == "fn") {
+                // skip spaces, read fn name
+                let j: int = i;
+                let jcol: int = col;
+                while (j < len(text) && char_at(text, j) == 32) {
+                    j = j + 1; jcol = jcol + 1;
+                }
+                let nstart: int = j;
+                while (j < len(text) && is_ident(char_at(text, j))) {
+                    j = j + 1; jcol = jcol + 1;
+                }
+                let fname: string = substr(text, nstart, j - nstart);
+                if (fname == name) {
+                    // signature until '{'
+                    let send: int = j;
+                    while (send < len(text) && char_at(text, send) != 123 &&
+                           char_at(text, send) != 10) {
+                        send = send + 1;
+                    }
+                    let sig: string = "fn " + substr(text, nstart,
+                                                      send - nstart);
+                    return int_to_str(line) + ":" +
+                           int_to_str(nstart - start + scol) + ":" + sig;
+                }
+            }
+        }
+        else { i = i + 1; col = col + 1; } }
+    }
+    return "";
+}
+
+fn completion_items(text: string) -> string {
+    let items: string = "";
+    let count: int = 0;
+    let words: string[] = ["fn", "let", "if", "else", "while", "return",
+        "true", "false", "int", "string", "bool", "void",
+        "print", "say", "task", "spawn", "len", "push", "char_at",
+        "substr", "chr", "int_to_str", "str_to_int", "read_file",
+        "write_file", "read_line", "read_bytes", "stdin_eof",
+        "write_stdout", "arg", "arg_count", "exit"];
+    let i: int = 0;
+    while (i < len(words)) {
+        if (count > 0) { items = items + ","; }
+        let kind: int = 14;
+        if (i >= 8 && i < 12) { kind = 25; }
+        if (i >= 12) { kind = 3; }
+        items = items + "{\"label\":\"" + words[i] +
+                "\",\"kind\":" + int_to_str(kind) + "}";
+        count = count + 1;
+        i = i + 1;
+    }
+    // functions defined in the document
+    let at: int = find_sub(text, "fn ", 0);
+    while (at >= 0) {
+        let j: int = at + 3;
+        while (j < len(text) && char_at(text, j) == 32) { j = j + 1; }
+        let nstart: int = j;
+        while (j < len(text) && is_ident(char_at(text, j))) { j = j + 1; }
+        if (j > nstart) {
+            if (count > 0) { items = items + ","; }
+            items = items + "{\"label\":\"" +
+                    substr(text, nstart, j - nstart) +
+                    "\",\"kind\":3,\"detail\":\"fn\"}";
+            count = count + 1;
+        }
+        at = find_sub(text, "fn ", at + 3);
+    }
+    return "[" + items + "]";
+}
+
+// ---------- main loop ----------
+
+fn handle(json: string) -> void {
+    let method: string = extract_string(json, "method");
+    let id: string = extract_id(json);
+    if (method == "initialize") {
+        send_result(id,
+            "{\"capabilities\":{\"textDocumentSync\":1," +
+            "\"hoverProvider\":true,\"definitionProvider\":true," +
+            "\"completionProvider\":{\"triggerCharacters\":[\".\"]}}," +
+            "\"serverInfo\":{\"name\":\"paw-lsp\",\"version\":\"0.2.0\"}}");
+        return;
+    }
+    if (method == "shutdown") {
+        shutdown_seen = true;
+        send_result(id, "null");
+        return;
+    }
+    if (method == "exit") {
+        if (shutdown_seen) { exit(0); }
+        exit(1);
+    }
+    if (method == "textDocument/didOpen" ||
+        method == "textDocument/didChange") {
+        doc_uri = extract_string(json, "uri");
+        doc_text = extract_string(json, "text");
+        publish_diagnostics(doc_uri, doc_text);
+        return;
+    }
+    if (method == "textDocument/didClose") {
+        let uri: string = extract_string(json, "uri");
+        send_message("{\"jsonrpc\":\"2.0\",\"method\":" +
+            "\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"" +
+            json_escape(uri) + "\",\"diagnostics\":[]}}");
+        return;
+    }
+    if (method == "textDocument/hover" ||
+        method == "textDocument/definition" ||
+        method == "textDocument/completion") {
+        let line: int = extract_int(json, "line", 0);
+        let character: int = extract_int(json, "character", 0);
+        let offset: int = offset_at(doc_text, line, character);
+        let word: string = word_at(doc_text, offset);
+        if (method == "textDocument/completion") {
+            send_result(id, completion_items(doc_text));
+            return;
+        }
+        if (method == "textDocument/hover") {
+            let doc: string = builtin_doc(word);
+            if (doc == "") {
+                let def: string = find_definition(doc_text, word);
+                if (def != "") {
+                    let c1: int = find_sub(def, ":", 0);
+                    let c2: int = find_sub(def, ":", c1 + 1);
+                    doc = substr(def, c2 + 1, len(def) - c2 - 1);
+                }
+            }
+            if (doc == "") {
+                send_result(id, "null");
+            } else {
+                send_result(id, "{\"contents\":{\"kind\":\"markdown\"," +
+                    "\"value\":\"```paw\\n" + json_escape(doc) +
+                    "\\n```\"}}");
+            }
+            return;
+        }
+        // definition
+        let def2: string = find_definition(doc_text, word);
+        if (def2 == "") {
+            send_result(id, "null");
+            return;
+        }
+        let d1: int = find_sub(def2, ":", 0);
+        let d2: int = find_sub(def2, ":", d1 + 1);
+        let dline: string = substr(def2, 0, d1);
+        let dcol: string = substr(def2, d1 + 1, d2 - d1 - 1);
+        let dend: int = str_to_int(dcol) + len(word);
+        send_result(id, "{\"uri\":\"" + json_escape(doc_uri) +
+            "\",\"range\":{\"start\":{\"line\":" + dline +
+            ",\"character\":" + dcol + "},\"end\":{\"line\":" + dline +
+            ",\"character\":" + int_to_str(dend) + "}}}");
+        return;
+    }
+    if (id != "null") {
+        send_message("{\"jsonrpc\":\"2.0\",\"id\":" + id +
+            ",\"error\":{\"code\":-32601,\"message\":\"method not found: " +
+            json_escape(method) + "\"}}");
+    }
+}
+
+fn main() -> int {
+    doc_uri = "";
+    doc_text = "";
+    shutdown_seen = false;
+    while (true) {
+        let content_length: int = -1;
+        let header: string = read_line();
+        if (stdin_eof()) { return 0; }
+        while (header != "") {
+            if (find_sub(header, "Content-Length:", 0) == 0) {
+                content_length = str_to_int(
+                    substr(header, 15, len(header) - 15));
+            }
+            header = read_line();
+            if (stdin_eof()) { return 0; }
+        }
+        if (content_length < 0) { return 1; }
+        let body: string = read_bytes(content_length);
+        if (len(body) == 0 && stdin_eof()) { return 0; }
+        handle(body);
+    }
+    return 0;
+}

@@ -1,4 +1,6 @@
 // pawc.paw - the PawLang compiler, written in PawLang.
+// This is the MAIN implementation. The C compiler in bootstrap/
+// exists only to bootstrap this file from nothing.
 // Self-hosted: compiled by the C bootstrap compiler, it compiles
 // PawLang (including itself) to x86-64 assembly. No LLVM.
 //
@@ -554,11 +556,13 @@ fn expr_type(e: int) -> int {
     if (k == 14) {
         let n: string = node_text[e];
         if (n == "len" || n == "char_at" || n == "write_file" ||
-            n == "arg_count") { return 1; }
+            n == "arg_count" || n == "str_to_int") { return 1; }
         if (n == "substr" || n == "chr" || n == "int_to_str" ||
-            n == "read_file" || n == "arg") { return 2; }
+            n == "read_file" || n == "arg" || n == "read_line" ||
+            n == "read_bytes") { return 2; }
+        if (n == "stdin_eof") { return 3; }
         if (n == "print" || n == "say" || n == "task" || n == "spawn" ||
-            n == "push" || n == "exit") { return 0; }
+            n == "push" || n == "write_stdout" || n == "exit") { return 0; }
         let f: int = find_fn(n);
         if (f >= 0) { return node_val[f]; }
         return 1;
@@ -615,6 +619,11 @@ fn gen_call(e: int) -> void {
     if (n == "push") { sym = "paw_array_push"; }
     if (n == "arg_count") { sym = "paw_arg_count"; }
     if (n == "arg") { sym = "paw_arg"; }
+    if (n == "read_line") { sym = "paw_read_line"; }
+    if (n == "read_bytes") { sym = "paw_read_bytes"; }
+    if (n == "stdin_eof") { sym = "paw_stdin_eof"; }
+    if (n == "write_stdout") { sym = "paw_write_stdout"; }
+    if (n == "str_to_int") { sym = "paw_str_to_int"; }
     if (n == "exit") { sym = "paw_exit"; }
     if (sym == "") {
         if (find_fn(n) < 0) { die("unknown function " + n); }
@@ -1003,7 +1012,7 @@ fn main() -> int {
         return 0;
     }
     if (arg(1) == "--version") {
-        print("pawc 0.1.0 (self-hosted)");
+        print("pawc 0.2.0 (self-hosted)");
         return 0;
     }
     init_globals();

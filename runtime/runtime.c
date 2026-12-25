@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 /* PawLang runtime: linked into every compiled PawLang program.
  * Provides arrays, strings, file I/O and the agent primitives.
  * The compiler itself emits plain x86-64 assembly; this file is
@@ -137,3 +138,29 @@ void paw_array_set(PawArray *a, long i, long v) {
     a->data[i] = v;
 }
 long paw_array_len(PawArray *a) { return a ? a->len : 0; }
+
+/* ---- stdin/stdout (for tools like the LSP server) ---- */
+static int g_stdin_eof;
+const char *paw_read_line(void) {
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t n = getline(&line, &cap, stdin);
+    if (n < 0) { g_stdin_eof = 1; free(line); return ""; }
+    while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+        line[--n] = 0;
+    return line;
+}
+const char *paw_read_bytes(long count) {
+    if (count < 0) count = 0;
+    char *buf = malloc(count + 1);
+    size_t got = count > 0 ? fread(buf, 1, (size_t)count, stdin) : 0;
+    if (got < (size_t)count) g_stdin_eof = 1;
+    buf[got] = 0;
+    return buf;
+}
+long paw_stdin_eof(void) { return g_stdin_eof; }
+void paw_write_stdout(const char *s) {
+    fputs(s ? s : "", stdout);
+    fflush(stdout);
+}
+long paw_str_to_int(const char *s) { return s ? strtol(s, NULL, 10) : 0; }
