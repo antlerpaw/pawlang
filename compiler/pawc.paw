@@ -556,10 +556,10 @@ fn expr_type(e: int) -> int {
     if (k == 14) {
         let n: string = node_text[e];
         if (n == "len" || n == "char_at" || n == "write_file" ||
-            n == "arg_count" || n == "str_to_int") { return 1; }
+            n == "arg_count" || n == "str_to_int" || n == "exec") { return 1; }
         if (n == "substr" || n == "chr" || n == "int_to_str" ||
             n == "read_file" || n == "arg" || n == "read_line" ||
-            n == "read_bytes") { return 2; }
+            n == "read_bytes" || n == "getenv") { return 2; }
         if (n == "stdin_eof") { return 3; }
         if (n == "print" || n == "say" || n == "task" || n == "spawn" ||
             n == "push" || n == "write_stdout" || n == "exit") { return 0; }
@@ -625,6 +625,8 @@ fn gen_call(e: int) -> void {
     if (n == "write_stdout") { sym = "paw_write_stdout"; }
     if (n == "str_to_int") { sym = "paw_str_to_int"; }
     if (n == "exit") { sym = "paw_exit"; }
+    if (n == "exec") { sym = "paw_exec"; }
+    if (n == "getenv") { sym = "paw_getenv"; }
     if (sym == "") {
         if (find_fn(n) < 0) { die("unknown function " + n); }
         sym = fn_symbol(n);

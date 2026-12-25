@@ -54,7 +54,8 @@ fn main() -> int {
 - Builtins: `print`, `say`, `task`, `spawn`, `len`, `push`,
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
-  `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`.
+  `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
+  `exec` (run a shell command, returns exit code), `getenv`.
 - `//` comments. One file per program (for now).
 
 ## Build and run
@@ -65,6 +66,7 @@ With Nix (recommended):
 nix build .#pawlang
 ./result/bin/paw run examples/hello.paw
 ./result/bin/paw build examples/swarm-manager.paw -o swarm-manager
+./result/bin/paw run examples/pelikan.paw
 ```
 
 The Nix build also verifies the self-hosting fixed point:
@@ -82,11 +84,27 @@ cc -O2 -o hello hello.s runtime/runtime.c
 ./hello
 ```
 
+`examples/pelikan.paw` is pelikan-na-rowerze rewritten in PawLang:
+a tiny SVG parser/renderer (rect/circle/ellipse/polygon/line/path)
+that rasterizes `examples/pelikan.svg` to a P3 PPM and prints an
+ASCII-art preview.
+
 Run the test suite (bootstrap, examples, fixed point):
 
 ```sh
 ./tests/run.sh
 ```
+
+## Examples rewritten from cwel projects
+
+- `examples/swarm-manager.paw` — the Antler & Paw Labs game
+- `examples/fembo.paw` — fembo.js
+- `examples/sexiarz-tools.paw` — SexiarzOS tools (`console`,
+  `sexary [PLN]`, `dark`); `sexary 10` prints
+  `10.00 PLN = 67.00 Sexary`
+- `examples/chomikbox.paw` — ChomikBox CLI (`login-test`, `ls`,
+  `upload`, `download`); SOAP over `exec` + curl, credentials from
+  `CHOMIKUJ_LOGIN` / `CHOMIKUJ_PASSWORD`
 
 ## LSP server
 

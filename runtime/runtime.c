@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 
 extern long paw_main(void);
 
@@ -164,3 +165,5 @@ void paw_write_stdout(const char *s) {
     fflush(stdout);
 }
 long paw_str_to_int(const char *s) { return s ? strtol(s, NULL, 10) : 0; }
+long paw_exec(const char *cmd) { int rc = system(cmd ? cmd : ""); return rc == -1 ? -1 : WEXITSTATUS(rc); }
+const char *paw_getenv(const char *name) { const char *v = name ? getenv(name) : NULL; return v ? v : ""; }

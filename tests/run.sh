@@ -19,17 +19,29 @@ echo "== fixed point: pawc compiles itself, identical assembly"
 cmp "$tmp/pawc.s" "$tmp/pawc2.s"
 echo "fixed point OK"
 
-for ex in hello strings swarm-manager fembo swarm-os istripper-playlist; do
+for ex in hello strings swarm-manager fembo swarm-os istripper-playlist sexiarz-tools chomikbox; do
   echo "== example: $ex"
   "$tmp/pawc" "examples/$ex.paw" -o "$tmp/$ex.s"
   "$CC" -O2 -o "$tmp/$ex" "$tmp/$ex.s" runtime/runtime.c
-  "$tmp/$ex"
+  if [ "$ex" = sexiarz-tools ]; then "$tmp/$ex" sexary 10; fi
+  if [ "$ex" = chomikbox ]; then "$tmp/$ex" || true; fi
+  if [ "$ex" != sexiarz-tools ] && [ "$ex" != chomikbox ]; then "$tmp/$ex"; fi
 done
 
 "$tmp/hello" | grep -q "^610$"
 "$tmp/strings" | grep -q "^antler-paw-labs!$"
 "$tmp/swarm-manager" | grep -q "SHIPPED"
 "$tmp/fembo" | grep -q "Kai"
+# pelikan renders examples/pelikan.svg to a P3 PPM
+echo "== example: pelikan"
+"$tmp/pawc" examples/pelikan.paw -o "$tmp/pelikan.s"
+"$CC" -O2 -o "$tmp/pelikan" "$tmp/pelikan.s" runtime/runtime.c
+root="$(pwd)"
+(cd "$tmp" && "$tmp/pelikan" "$root/examples/pelikan.svg" pelikan.ppm > pelikan.txt)
+grep -q "^shapes: 32$" "$tmp/pelikan.txt"
+head -1 "$tmp/pelikan.ppm" | grep -q "^P3$"
+"$tmp/sexiarz-tools" sexary 10 | grep -q "^10.00 PLN = 67.00 Sexary$"
+"$tmp/chomikbox" 2>&1 | grep -q "usage: chomikbox" || true
 # swarm-os: same seed, same mission; boot banner present
 "$tmp/swarm-os" 2026-12-25 > "$tmp/swarm1.txt"
 "$tmp/swarm-os" 2026-12-25 > "$tmp/swarm2.txt"

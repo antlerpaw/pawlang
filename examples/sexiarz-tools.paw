@@ -1,0 +1,58 @@
+// sexiarz-tools, rewritten in PawLang (from SexiarzOS tools/sexiarz-tools.sh).
+// console: open https://sexiarz.com, sexary: PLN -> Sexary converter,
+// dark: pink/blue Hyprland active border.
+
+fn parse_hundredths(s: string) -> int {
+    let whole: int = 0;
+    let frac: int = 0;
+    let digits: int = 0;
+    let i: int = 0;
+    let seen_dot: bool = false;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c == 46) { seen_dot = true; }
+        else {
+            if (c >= 48 && c <= 57) {
+                if (seen_dot) {
+                    if (digits < 2) { frac = frac * 10 + (c - 48); digits = digits + 1; }
+                } else { whole = whole * 10 + (c - 48); }
+            }
+        }
+        i = i + 1;
+    }
+    while (digits < 2) { frac = frac * 10; digits = digits + 1; }
+    return whole * 100 + frac;
+}
+
+fn fmt_hundredths(v: int) -> string {
+    let whole: int = v / 100;
+    let frac: int = v % 100;
+    let f: string = int_to_str(frac);
+    if (frac < 10) { f = "0" + f; }
+    return int_to_str(whole) + "." + f;
+}
+
+fn main() -> int {
+    if (arg_count() < 2) {
+        print("usage: sexiarz-tools {console|sexary [PLN]|dark}");
+        return 1;
+    }
+    let cmd: string = arg(1);
+    if (cmd == "console") {
+        return exec("xdg-open https://sexiarz.com");
+    }
+    if (cmd == "dark") {
+        return exec("hyprctl keyword general:col.active_border \"rgba(ff9ecbff) rgba(89b4faff) 45deg\"");
+    }
+    if (cmd == "sexary") {
+        let amount: string = "1";
+        if (arg_count() > 2) { amount = arg(2); }
+        let pln: int = parse_hundredths(amount);
+        // 1 PLN = 6.7 Sexary, integer math in hundredths.
+        let sexary: int = pln * 67 / 10;
+        print(fmt_hundredths(pln) + " PLN = " + fmt_hundredths(sexary) + " Sexary");
+        return 0;
+    }
+    print("usage: sexiarz-tools {console|sexary [PLN]|dark}");
+    return 1;
+}

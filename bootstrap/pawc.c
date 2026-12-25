@@ -482,11 +482,11 @@ static int expr_type(Node *e) {
         const char *n = e->text;
         if (!strcmp(n, "len") || !strcmp(n, "char_at") ||
             !strcmp(n, "write_file") || !strcmp(n, "arg_count") ||
-            !strcmp(n, "str_to_int")) return 1;
+            !strcmp(n, "str_to_int") || !strcmp(n, "exec")) return 1;
         if (!strcmp(n, "substr") || !strcmp(n, "chr") ||
             !strcmp(n, "int_to_str") || !strcmp(n, "read_file") ||
             !strcmp(n, "arg") || !strcmp(n, "read_line") ||
-            !strcmp(n, "read_bytes")) return 2;
+            !strcmp(n, "read_bytes") || !strcmp(n, "getenv")) return 2;
         if (!strcmp(n, "stdin_eof")) return 3;
         if (!strcmp(n, "print") || !strcmp(n, "say") || !strcmp(n, "task") ||
             !strcmp(n, "spawn") || !strcmp(n, "push") ||
@@ -549,6 +549,8 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "write_stdout")) sym = "paw_write_stdout";
     else if (!strcmp(n, "str_to_int")) sym = "paw_str_to_int";
     else if (!strcmp(n, "exit")) sym = "paw_exit";
+    else if (!strcmp(n, "exec")) sym = "paw_exec";
+    else if (!strcmp(n, "getenv")) sym = "paw_getenv";
     else {
         if (!find_fn(n)) die("unknown function", n);
         sym = fn_symbol(n, symbuf, sizeof symbuf);

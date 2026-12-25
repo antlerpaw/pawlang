@@ -1,0 +1,213 @@
+// chomikbox CLI, rewritten in PawLang (from cwelik67/chomikbox-nix).
+// Native Linux client for chomikuj.pl speaking the ChomikBox SOAP
+// protocol. PawLang has no HTTP stack (yet), so requests go through
+// the new exec() builtin + curl, and the password MD5 through
+// md5sum. Credentials come from CHOMIKUJ_LOGIN / CHOMIKUJ_PASSWORD
+// via getenv(); nothing is hardcoded. Unofficial protocol: it may
+// change without notice. Own account only.
+
+let token: string;
+let hamster_id: string;
+let login_name: string;
+
+fn shell_quote(s: string) -> string {
+    let out: string = "'";
+    let i: int = 0;
+    while (i < len(s)) {
+        if (char_at(s, i) == 39) { out = out + "'\\''"; }
+        else { out = out + chr(char_at(s, i)); }
+        i = i + 1;
+    }
+    return out + "'";
+}
+
+fn xml_escape(s: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c == 38) { out = out + "&amp;"; }
+        else {
+            if (c == 60) { out = out + "&lt;"; }
+            else {
+                if (c == 62) { out = out + "&gt;"; }
+                else { out = out + chr(c); }
+            }
+        }
+        i = i + 1;
+    }
+    return out;
+}
+
+// First <tag>...</tag> content in xml, or "".
+fn tag_value(xml: string, tag: string) -> string {
+    let open: string = "<" + tag + ">";
+    let close: string = "</" + tag + ">";
+    let i: int = 0;
+    while (i + len(open) <= len(xml)) {
+        if (substr(xml, i, len(open)) == open) {
+            let start: int = i + len(open);
+            let j: int = start;
+            while (j + len(close) <= len(xml)) {
+                if (substr(xml, j, len(close)) == close) {
+                    return substr(xml, start, j - start);
+                }
+                j = j + 1;
+            }
+            return "";
+        }
+        i = i + 1;
+    }
+    return "";
+}
+
+fn soap(action: string, inner: string) -> string {
+    let body: string =
+        "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
+        "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">" +
+        "<s:Body><" + action + " xmlns=\"http://chomikuj.pl/\">" +
+        inner + "</" + action + "></s:Body></s:Envelope>";
+    write_file("/tmp/chomikbox-req.xml", body);
+    let cmd: string =
+        "curl -s --max-time 60 " +
+        "-H " + shell_quote("SOAPAction: http://chomikuj.pl/IChomikBoxService/" + action) +
+        " -H 'Content-Type: text/xml;charset=utf-8' -H 'User-Agent: Mozilla/5.0' " +
+        "--data-binary @/tmp/chomikbox-req.xml " +
+        "https://box.chomikuj.pl/services/ChomikBoxService.svc " +
+        "-o /tmp/chomikbox-resp.xml";
+    if (exec(cmd) != 0) { return ""; }
+    return read_file("/tmp/chomikbox-resp.xml");
+}
+
+fn md5_hex(s: string) -> string {
+    exec("printf %s " + shell_quote(s) + " | md5sum > /tmp/chomikbox-md5.txt");
+    return substr(read_file("/tmp/chomikbox-md5.txt"), 0, 32);
+}
+
+fn login() -> bool {
+    login_name = getenv("CHOMIKUJ_LOGIN");
+    let password: string = getenv("CHOMIKUJ_PASSWORD");
+    if (login_name == "" || password == "") {
+        print("set CHOMIKUJ_LOGIN and CHOMIKUJ_PASSWORD");
+        return false;
+    }
+    let resp: string = soap("Auth",
+        "<name>" + xml_escape(login_name) + "</name>" +
+        "<passHash>" + md5_hex(password) + "</passHash>" +
+        "<client><name>chomikbox</name><version>2.0.8.2</version></client>" +
+        "<ver>4</ver>");
+    token = tag_value(resp, "token");
+    hamster_id = tag_value(resp, "hamsterId");
+    let name: string = tag_value(resp, "hamsterName");
+    if (name != "") { login_name = name; }
+    if (token == "") {
+        print("Auth failed: " + tag_value(resp, "errorMessage"));
+        return false;
+    }
+    return true;
+}
+
+fn logout() -> void {
+    if (token != "") {
+        soap("Logout", "<token>" + xml_escape(token) + "</token>");
+        token = "";
+    }
+}
+
+fn usage() -> int {
+    print("usage: chomikbox {login-test|ls [folder-id]|upload <file> [folder-id]|download <id> [output]}");
+    return 1;
+}
+
+fn main() -> int {
+    token = "";
+    hamster_id = "0";
+    login_name = "";
+    if (arg_count() < 2) { return usage(); }
+    let cmd: string = arg(1);
+    if (!login()) { return 1; }
+    let rc: int = 0;
+    if (cmd == "login-test") {
+        print("OK: zalogowano jako " + login_name + " (id " + hamster_id + ")");
+    } else {
+        if (cmd == "ls") {
+            let folder_id: string = "0";
+            if (arg_count() > 2) { folder_id = arg(2); }
+            let resp: string = soap("Folders",
+                "<token>" + xml_escape(token) + "</token>" +
+                "<hamsterId>" + hamster_id + "</hamsterId>" +
+                "<folderId>" + folder_id + "</folderId><depth>2</depth>");
+            print(resp);
+        } else {
+            if (cmd == "upload") {
+                if (arg_count() < 3) { rc = usage(); }
+                else {
+                    let file: string = arg(2);
+                    let folder_id2: string = "0";
+                    if (arg_count() > 3) { folder_id2 = arg(3); }
+                    // basename
+                    let base: string = file;
+                    let i: int = len(file) - 1;
+                    let found: bool = false;
+                    while (i >= 0 && !found) {
+                        if (char_at(file, i) == 47) {
+                            base = substr(file, i + 1, len(file) - i - 1);
+                            found = true;
+                        }
+                        i = i - 1;
+                    }
+                    let resp2: string = soap("UploadToken",
+                        "<token>" + xml_escape(token) + "</token>" +
+                        "<folderId>" + folder_id2 + "</folderId>" +
+                        "<fileName>" + xml_escape(base) + "</fileName>");
+                    let key: string = tag_value(resp2, "key");
+                    let stamp: string = tag_value(resp2, "stamp");
+                    let server: string = tag_value(resp2, "server");
+                    if (key == "") {
+                        print("UploadToken failed: " + tag_value(resp2, "errorMessage"));
+                        rc = 1;
+                    } else {
+                        let up: string =
+                            "curl -s --max-time 3600 -H 'User-Agent: Mozilla/5.0' " +
+                            "-F " + shell_quote("chomik_id=" + hamster_id) +
+                            " -F " + shell_quote("folder_id=" + folder_id2) +
+                            " -F " + shell_quote("key=" + key) +
+                            " -F " + shell_quote("time=" + stamp) +
+                            " -F 'client=ChomikBox-2.0.8.2' -F 'locale=PL' " +
+                            "-F " + shell_quote("file=@" + file) +
+                            " " + shell_quote("https://" + server + "/file/");
+                        rc = exec(up);
+                        print("");
+                        print("Wgrano " + file);
+                    }
+                }
+            } else {
+                if (cmd == "download") {
+                    if (arg_count() < 3) { rc = usage(); }
+                    else {
+                        let resp3: string = soap("Download",
+                            "<token>" + xml_escape(token) + "</token>" +
+                            "<sequence><stamp>0</stamp><part>0</part><count>1</count></sequence>" +
+                            "<disposition>download</disposition>" +
+                            "<list><DownloadReqEntry><id>" + xml_escape(arg(2)) + "</id>" +
+                            "<agreementInfo><AgreementInfo><name>own</name></AgreementInfo>" +
+                            "</agreementInfo></DownloadReqEntry></list>");
+                        let url: string = tag_value(resp3, "url");
+                        if (url == "") {
+                            print("Download: brak URL-a");
+                            rc = 1;
+                        } else {
+                            let out: string = "chomik-" + arg(2);
+                            if (arg_count() > 3) { out = arg(3); }
+                            rc = exec("curl -sL " + shell_quote(url) +
+                                      " -o " + shell_quote(out));
+                            print("Pobrano -> " + out);
+                        }
+                    }
+                } else { rc = usage(); }
+            }
+        }
+    }
+    logout();
+    return rc;
+}
