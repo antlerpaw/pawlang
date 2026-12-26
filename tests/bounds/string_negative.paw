@@ -1,0 +1,7 @@
+fn main() -> int {
+    let s: string = "paw";
+    let i: int = 0 - 1;
+    print(s[i]);
+    print("should-not-reach");
+    return 0;
+}

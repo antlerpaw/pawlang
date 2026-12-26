@@ -1,0 +1,5 @@
+fn main() -> int {
+    print(read_bytes(0 - 1));
+    print("should-not-reach");
+    return 0;
+}

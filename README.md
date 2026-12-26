@@ -46,7 +46,8 @@ fn main() -> int {
 ## Language tour
 
 - Types: `int`, `string`, `bool`, `void`, and arrays `int[]`,
-  `string[]`, `bool[]` (dynamic, bounds-checked).
+  `string[]`, `bool[]` (dynamic, bounds-checked; string indexing
+  and `char_at` are bounds-checked too, see Memory safety).
 - Functions: `fn name(a: int, b: string) -> int { ... }`,
   recursion, up to 6 arguments.
 - Control flow: `if` / `else`, `while`, `return`.
@@ -159,11 +160,64 @@ Proposed upstream layout, mirroring other language ecosystems:
   exposed from `pkgs/top-level/all-packages.nix` next to
   `buildGoPackage`, so any package can build PawLang programs.
 
+## Memory safety (honest status)
+
+The runtime (`runtime/runtime.c`) bounds-checks the accesses it
+performs, and a violation panics loudly: a message on stderr and
+exit code 1, never a silent out-of-bounds read or write.
+
+Checked, with a panic on violation:
+
+- Array read `a[i]` and write `a[i] = v`: negative index, index
+  at or past the length, and indexing a null (uninitialised)
+  array. The message names the index, the length and read/write,
+  for example `pawlang: panic: array index 3 out of bounds
+  (len 3) on read`.
+- Array `push` growth (capacity doubling and allocation size are
+  overflow-checked), `pop` from an empty or null array in the
+  runtime (`pop` is not a PawLang builtin yet), and `len`.
+- String indexing `s[i]` and `char_at(s, i)`: negative index or
+  index at or past the length panics with index and length.
+  This is a behaviour change: `char_at` used to return 0.
+- `substr(s, start, len)`: negative start, negative length, or a
+  start past the end of the string panics. A length that runs
+  past the end still clamps to the end of the string (slicing
+  semantics the compiler lexer relies on), so
+  `substr("paw", 1, 100)` is `"aw"` and `substr("paw", 3, 5)`
+  is `""`.
+- `chr(c)` outside the byte range 0..255, and `read_bytes(n)`
+  with a negative or impossibly large count.
+- Every runtime allocation: size multiplication overflow and
+  malloc failure panic instead of dereferencing NULL.
+
+Not memory safe yet, honestly:
+
+- No garbage collector and no ownership or borrow tracking;
+  strings and arrays are leaked by design (fine for short-lived
+  agent tools, not fine for long-running ones).
+- Panic messages carry the index and length but no PawLang
+  source file or line, because the code generator does not pass
+  source locations to the runtime yet.
+- `arg(i)` still returns `""` for a missing argument instead of
+  panicking; existing programs, including `pawc` itself, probe
+  arguments that way. `len` of an uninitialised (null) array is
+  0, although indexing or pushing it panics.
+- Integer arithmetic overflow in PawLang code itself is not
+  checked by this runtime work, and `exec` is a plain shell
+  escape hatch, not a sandbox.
+
+Proof: `tests/bounds_test.sh` (also run by `tests/run.sh`)
+compiles valid and out-of-bounds PawLang programs from
+`tests/bounds/` plus a direct C harness for `pop`, null arrays
+and overflow-sized requests, and asserts exit code 1 with the
+exact panic message, so a segfault would fail the test.
+
 ## Limitations (honest list)
 
 - x86-64 Linux only; the code generator emits GAS assembly.
 - No garbage collector; strings and arrays are leaked by design
-  (fine for short-lived agent tools).
+  (fine for short-lived agent tools). Bounds checking is in, see
+  Memory safety above for what is and is not checked.
 - Single-file programs, no modules yet.
 - No variable shadowing; local names are unique per function.
 - Max 6 function arguments (register calling convention).

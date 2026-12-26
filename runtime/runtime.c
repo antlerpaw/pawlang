@@ -2,7 +2,21 @@
 /* PawLang runtime: linked into every compiled PawLang program.
  * Provides arrays, strings, file I/O and the agent primitives.
  * The compiler itself emits plain x86-64 assembly; this file is
- * only the small support library the generated code calls. */
+ * only the small support library the generated code calls.
+ *
+ * Bounds checking: array and string indexing, substr ranges,
+ * chr byte values and read_bytes counts are checked here and
+ * panic loudly (message on stderr, exit code 1) instead of
+ * reading or writing out of bounds. All allocations go through
+ * checked helpers that panic on overflow or malloc failure
+ * instead of dereferencing NULL. There is still no garbage
+ * collector and no ownership tracking: strings and arrays are
+ * leaked by design, so this is bounds safety, not full memory
+ * safety. Panic messages carry the index and length, but no
+ * PawLang source file/line, because the code generator does
+ * not pass source locations to the runtime yet. */
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,10 +35,65 @@ int main(int argc, char **argv) {
 
 long paw_arg_count(void) { return g_argc; }
 const char *paw_arg(long i) {
+    /* Compatibility: probing a missing argument returns "".
+     * Existing programs (including pawc itself) rely on this,
+     * so arg() is deliberately not a panicking accessor. */
     if (i < 0 || i >= g_argc) return "";
     return g_argv[i];
 }
 void paw_exit(long code) { exit((int)code); }
+
+/* ---- panics and checked allocation ---- */
+
+/* Every bounds or allocation failure ends here: a clear message
+ * on stderr and exit code 1, never a silent segfault. */
+static void paw_panic_oom(const char *what, size_t bytes) {
+    fprintf(stderr,
+            "pawlang: panic: out of memory allocating %zu bytes for %s\n",
+            bytes, what);
+    exit(1);
+}
+
+static void *paw_xmalloc(size_t bytes, const char *what) {
+    if (bytes == 0) bytes = 1;
+    void *p = malloc(bytes);
+    if (!p) paw_panic_oom(what, bytes);
+    return p;
+}
+
+static void *paw_xcalloc(size_t count, size_t size, const char *what) {
+    if (size != 0 && count > SIZE_MAX / size) {
+        fprintf(stderr,
+                "pawlang: panic: allocation size overflow for %s "
+                "(%zu elements of %zu bytes)\n",
+                what, count, size);
+        exit(1);
+    }
+    void *p = calloc(count ? count : 1, size ? size : 1);
+    if (!p) paw_panic_oom(what, count * size);
+    return p;
+}
+
+static void *paw_xrealloc_array(void *ptr, size_t count, size_t size,
+                                const char *what) {
+    if (size != 0 && count > SIZE_MAX / size) {
+        fprintf(stderr,
+                "pawlang: panic: allocation size overflow for %s "
+                "(%zu elements of %zu bytes)\n",
+                what, count, size);
+        exit(1);
+    }
+    size_t bytes = count * size;
+    void *p = realloc(ptr, bytes ? bytes : 1);
+    if (!p) paw_panic_oom(what, bytes);
+    return p;
+}
+
+static char *paw_xstrdup(const char *s, const char *what) {
+    char *r = strdup(s);
+    if (!r) paw_panic_oom(what, strlen(s) + 1);
+    return r;
+}
 
 /* ---- printing / agent primitives ---- */
 void paw_print_int(long v) { printf("%ld\n", v); }
@@ -45,29 +114,60 @@ const char *paw_str_concat(const char *a, const char *b) {
     if (!a) a = "";
     if (!b) b = "";
     size_t la = strlen(a), lb = strlen(b);
-    char *r = malloc(la + lb + 1);
+    if (la > SIZE_MAX - lb - 1) {
+        fprintf(stderr,
+                "pawlang: panic: string concatenation size overflow "
+                "(%zu + %zu bytes)\n",
+                la, lb);
+        exit(1);
+    }
+    char *r = paw_xmalloc(la + lb + 1, "string concatenation");
     memcpy(r, a, la);
     memcpy(r + la, b, lb + 1);
     return r;
 }
 long paw_char_at(const char *s, long i) {
-    if (!s || i < 0 || i >= (long)strlen(s)) return 0;
+    /* NULL is treated as the empty string, so every index into
+     * it panics with len 0 instead of dereferencing NULL. */
+    long n = s ? (long)strlen(s) : 0;
+    if (i < 0 || i >= n) {
+        fprintf(stderr,
+                "pawlang: panic: string index %ld out of bounds (len %ld)\n",
+                i, n);
+        exit(1);
+    }
     return (unsigned char)s[i];
 }
 const char *paw_substr(const char *s, long start, long len) {
-    if (!s) return "";
-    long n = (long)strlen(s);
-    if (start < 0) start = 0;
-    if (start > n) start = n;
-    if (len < 0) len = 0;
-    if (start + len > n) len = n - start;
-    char *r = malloc(len + 1);
-    memcpy(r, s + start, len);
+    /* A negative start or length, or a start past the end of the
+     * string, panics. A length that runs past the end is clamped
+     * to the end of the string (slicing semantics): the compiler
+     * lexer and several examples rely on substr(s, i, 2) near the
+     * end of input, and clamping can never read out of bounds.
+     * start == len(s) with any non-negative length gives "". */
+    long n = s ? (long)strlen(s) : 0;
+    if (start < 0 || len < 0 || start > n) {
+        fprintf(stderr,
+                "pawlang: panic: substr start %ld length %ld "
+                "out of bounds (len %ld)\n",
+                start, len, n);
+        exit(1);
+    }
+    if (len > n - start) len = n - start;
+    char *r = paw_xmalloc((size_t)len + 1, "substr");
+    if (len > 0) memcpy(r, s + start, (size_t)len);
     r[len] = 0;
     return r;
 }
 const char *paw_chr(long c) {
-    char *r = malloc(2);
+    if (c < 0 || c > 255) {
+        fprintf(stderr,
+                "pawlang: panic: chr value %ld out of bounds "
+                "(byte range 0..255)\n",
+                c);
+        exit(1);
+    }
+    char *r = paw_xmalloc(2, "chr");
     r[0] = (char)c;
     r[1] = 0;
     return r;
@@ -75,19 +175,39 @@ const char *paw_chr(long c) {
 const char *paw_int_to_str(long v) {
     char buf[32];
     snprintf(buf, sizeof buf, "%ld", v);
-    return strdup(buf);
+    return paw_xstrdup(buf, "int_to_str");
 }
 
 /* ---- files ---- */
 const char *paw_read_file(const char *path) {
+    if (!path) {
+        fprintf(stderr, "pawlang: panic: read_file with null path\n");
+        exit(1);
+    }
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "pawlang: cannot open %s\n", path); exit(1); }
-    fseek(f, 0, SEEK_END);
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fprintf(stderr, "pawlang: cannot seek in %s\n", path);
+        fclose(f);
+        exit(1);
+    }
     long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char *buf = malloc(n + 1);
-    if (n > 0 && fread(buf, 1, n, f) != (size_t)n) {
+    if (n < 0 || fseek(f, 0, SEEK_SET) != 0) {
         fprintf(stderr, "pawlang: cannot read %s\n", path);
+        fclose(f);
+        exit(1);
+    }
+    if (n == LONG_MAX) {
+        fprintf(stderr,
+                "pawlang: panic: file %s too large to read (%ld bytes)\n",
+                path, n);
+        fclose(f);
+        exit(1);
+    }
+    char *buf = paw_xmalloc((size_t)n + 1, "read_file");
+    if (n > 0 && fread(buf, 1, (size_t)n, f) != (size_t)n) {
+        fprintf(stderr, "pawlang: cannot read %s\n", path);
+        fclose(f);
         exit(1);
     }
     buf[n] = 0;
@@ -95,6 +215,10 @@ const char *paw_read_file(const char *path) {
     return buf;
 }
 long paw_write_file(const char *path, const char *content) {
+    if (!path) {
+        fprintf(stderr, "pawlang: cannot write null path\n");
+        return 1;
+    }
     FILE *f = fopen(path, "wb");
     if (!f) { fprintf(stderr, "pawlang: cannot write %s\n", path); return 1; }
     fputs(content ? content : "", f);
@@ -109,36 +233,92 @@ typedef struct {
     long *data;
 } PawArray;
 
+static void paw_array_check_live(PawArray *a, const char *op) {
+    if (!a) {
+        fprintf(stderr, "pawlang: panic: %s on null array\n", op);
+        exit(1);
+    }
+    if (a->len < 0 || a->cap < 0 || a->len > a->cap ||
+        (a->cap > 0 && !a->data)) {
+        fprintf(stderr,
+                "pawlang: panic: corrupt array in %s (len %ld, cap %ld)\n",
+                op, a->len, a->cap);
+        exit(1);
+    }
+}
+
 PawArray *paw_array_new(void) {
-    PawArray *a = calloc(1, sizeof(PawArray));
+    PawArray *a = paw_xcalloc(1, sizeof(PawArray), "array");
     a->cap = 8;
-    a->data = malloc(a->cap * sizeof(long));
+    a->data = paw_xrealloc_array(NULL, (size_t)a->cap, sizeof(long),
+                                 "array elements");
     return a;
 }
 void paw_array_push(PawArray *a, long v) {
+    paw_array_check_live(a, "push");
     if (a->len >= a->cap) {
-        a->cap *= 2;
-        a->data = realloc(a->data, a->cap * sizeof(long));
+        long new_cap;
+        if (a->cap == 0) {
+            new_cap = 8;
+        } else {
+            if (a->cap > LONG_MAX / 2) {
+                fprintf(stderr,
+                        "pawlang: panic: array capacity overflow "
+                        "(cap %ld)\n",
+                        a->cap);
+                exit(1);
+            }
+            new_cap = a->cap * 2;
+        }
+        a->data = paw_xrealloc_array(a->data, (size_t)new_cap,
+                                     sizeof(long), "array elements");
+        a->cap = new_cap;
     }
     a->data[a->len++] = v;
 }
-long paw_array_get(PawArray *a, long i) {
-    if (!a || i < 0 || i >= a->len) {
-        fprintf(stderr, "pawlang: array index %ld out of bounds (len %ld)\n",
-                i, a ? a->len : 0);
+long paw_array_pop(PawArray *a) {
+    /* Not exposed as a PawLang builtin yet; checked here so a
+     * future pop() builtin inherits the panic instead of UB. */
+    paw_array_check_live(a, "pop");
+    if (a->len == 0) {
+        fprintf(stderr,
+                "pawlang: panic: pop from empty array (len 0)\n");
         exit(1);
     }
+    return a->data[--a->len];
+}
+static void paw_array_check_index(PawArray *a, long i, const char *op) {
+    if (!a) {
+        fprintf(stderr,
+                "pawlang: panic: array index %ld out of bounds "
+                "(len 0, null array) on %s\n",
+                i, op);
+        exit(1);
+    }
+    paw_array_check_live(a, op);
+    if (i < 0 || i >= a->len) {
+        fprintf(stderr,
+                "pawlang: panic: array index %ld out of bounds "
+                "(len %ld) on %s\n",
+                i, a->len, op);
+        exit(1);
+    }
+}
+long paw_array_get(PawArray *a, long i) {
+    paw_array_check_index(a, i, "read");
     return a->data[i];
 }
 void paw_array_set(PawArray *a, long i, long v) {
-    if (!a || i < 0 || i >= a->len) {
-        fprintf(stderr, "pawlang: array index %ld out of bounds (len %ld)\n",
-                i, a ? a->len : 0);
-        exit(1);
-    }
+    paw_array_check_index(a, i, "write");
     a->data[i] = v;
 }
-long paw_array_len(PawArray *a) { return a ? a->len : 0; }
+long paw_array_len(PawArray *a) {
+    /* An uninitialised array global is NULL; len of it is 0.
+     * Indexing or pushing it still panics above. */
+    if (!a) return 0;
+    paw_array_check_live(a, "len");
+    return a->len;
+}
 
 /* ---- stdin/stdout (for tools like the LSP server) ---- */
 static int g_stdin_eof;
@@ -152,8 +332,20 @@ const char *paw_read_line(void) {
     return line;
 }
 const char *paw_read_bytes(long count) {
-    if (count < 0) count = 0;
-    char *buf = malloc(count + 1);
+    if (count < 0) {
+        fprintf(stderr,
+                "pawlang: panic: read_bytes count %ld out of bounds "
+                "(must be >= 0)\n",
+                count);
+        exit(1);
+    }
+    if (count == LONG_MAX) {
+        fprintf(stderr,
+                "pawlang: panic: read_bytes count %ld too large\n",
+                count);
+        exit(1);
+    }
+    char *buf = paw_xmalloc((size_t)count + 1, "read_bytes");
     size_t got = count > 0 ? fread(buf, 1, (size_t)count, stdin) : 0;
     if (got < (size_t)count) g_stdin_eof = 1;
     buf[got] = 0;

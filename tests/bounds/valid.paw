@@ -1,0 +1,39 @@
+// Valid array and string access must keep working.
+fn main() -> int {
+    let a: int[] = [10, 20, 30];
+    print(a[0] + a[1] + a[2]);
+    a[1] = 99;
+    print(a[1]);
+    push(a, 40);
+    print(len(a));
+    print(a[len(a) - 1]);
+
+    // Growth across many reallocations, then read everything back.
+    let big: int[] = [];
+    let i: int = 0;
+    while (i < 10000) {
+        push(big, i);
+        i = i + 1;
+    }
+    let sum: int = 0;
+    i = 0;
+    while (i < len(big)) {
+        sum = sum + big[i];
+        i = i + 1;
+    }
+    print(len(big));
+    print(sum);
+
+    let s: string = "paw";
+    print(s[0]);
+    print(char_at(s, 2));
+    print(len(s));
+    print(substr(s, 1, 2));
+    // Slicing semantics: an over-long length clamps to the end,
+    // and a slice starting exactly at the end is empty.
+    print(substr(s, 1, 100));
+    print(len(substr(s, 3, 5)));
+    print(chr(65));
+    print("bounds-valid-ok");
+    return 0;
+}

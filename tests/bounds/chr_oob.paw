@@ -1,0 +1,5 @@
+fn main() -> int {
+    print(chr(256));
+    print("should-not-reach");
+    return 0;
+}

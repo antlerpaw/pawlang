@@ -1,0 +1,6 @@
+fn main() -> int {
+    let s: string = "paw";
+    print(char_at(s, 3));
+    print("should-not-reach");
+    return 0;
+}

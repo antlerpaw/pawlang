@@ -1,0 +1,7 @@
+fn main() -> int {
+    let a: int[] = [10, 20, 30];
+    let i: int = 0 - 1;
+    print(a[i]);
+    print("should-not-reach");
+    return 0;
+}

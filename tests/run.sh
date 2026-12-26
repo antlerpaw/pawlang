@@ -60,4 +60,7 @@ echo "== LSP server (PawLang, JSON-RPC over stdio)"
 "$CC" -O2 -o "$tmp/paw-lsp" "$tmp/paw-lsp.s" runtime/runtime.c
 python3 tests/lsp_test.py "$tmp/paw-lsp"
 
+echo "== bounds checking (runtime panics, not segfaults)"
+sh tests/bounds_test.sh "$tmp/pawc"
+
 echo "ALL TESTS PASSED"
