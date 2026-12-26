@@ -1,0 +1,8 @@
+fn main() -> int {
+    let xs: int[] = [1];
+    let a: &mut int[] = &mut xs;
+    let b: &mut int[] = &mut xs;
+    push(a, 2);
+    push(b, 3);
+    return 0;
+}

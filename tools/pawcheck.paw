@@ -1,0 +1,726 @@
+// pawcheck.paw - ownership and borrowing checker pilot for PawLang,
+// written in PawLang itself. See docs/OWNERSHIP.md for the design.
+//
+// Status: standalone pilot. It is NOT integrated into pawc yet, so
+// pawc still compiles programs this tool rejects. It understands
+// the proposed borrow syntax (&x, &mut x, &string, &mut string[])
+// by scanning source text itself, because pawc cannot parse that
+// syntax yet. DAO proposal #871 is pending votes at time of
+// writing; this pilot does not claim the design is ratified.
+//
+// Rules enforced (linear, lexical-scope approximation):
+// - string and array values are owned; int and bool are copy.
+// - let y: string = x;  y = x;  return x;  f(x) for a plain
+//   (by-value) parameter, array literal elements and push(arr, x)
+//   move x. Using x afterwards is a use-after-move error.
+// - &x is a shared borrow, &mut x is an exclusive borrow. A borrow
+//   bound with let lives until the end of its block; a borrow in a
+//   call argument lives until the end of the statement.
+// - No exclusive borrow while any borrow is live, no shared borrow
+//   while an exclusive borrow is live, no move or assignment of a
+//   borrowed owner, no reading an owner while it is mutably
+//   borrowed, no returning a borrow of a local (escape).
+// - Builtins borrow: print/len/say/... share, push mutably
+//   borrows the array and moves the element.
+// Known limits: branches and loops are scanned linearly (a move in
+// one branch counts after the branch, a move in a loop body is not
+// re-checked for the second iteration), no lifetimes in signatures
+// yet, unknown variables and type errors are pawc's job, not ours.
+
+let src: string;
+let src_len: int;
+let tk_kind: int[];      // 0 eof, 1 ident, 2 number, 3 string, 4 sym
+let tk_text: string[];
+let tk_line: int[];
+let errors: int;
+
+// variables, parallel arrays; latest active entry wins
+let v_name: string[];
+let v_owned: int[];      // 1 owned heap value, 0 copy
+let v_moved: int[];      // 1 moved away
+let v_shared: int[];     // live shared borrows of this owner
+let v_mut: int[];        // 1 if a live exclusive borrow exists
+let v_depth: int[];
+let v_active: int[];
+let v_global: int[];
+let v_btarget: string[]; // for borrow bindings: owner name, else ""
+let v_bkind: int[];      // 0 not a borrow, 1 shared, 2 exclusive
+
+// function signatures: one entry per parameter
+let sig_fn: string[];
+let sig_index: int[];
+let sig_mode: int[];     // 0 by value (move), 1 shared, 2 exclusive
+
+// transient borrows held until the end of the statement
+let tr_var: int[];
+let tr_kind: int[];
+
+fn die(msg: string) -> void {
+    print("pawcheck: error: " + msg);
+    exit(1);
+}
+fn report(line: int, msg: string) -> void {
+    print("pawcheck: error: line " + int_to_str(line) + ": " + msg);
+    errors = errors + 1;
+}
+fn init_globals() -> void {
+    tk_kind = []; tk_text = []; tk_line = [];
+    errors = 0;
+    v_name = []; v_owned = []; v_moved = []; v_shared = [];
+    v_mut = []; v_depth = []; v_active = []; v_global = [];
+    v_btarget = []; v_bkind = [];
+    sig_fn = []; sig_index = []; sig_mode = [];
+    tr_var = []; tr_kind = [];
+}
+
+// ---------- lexer (own scanner, knows & and &mut) ----------
+fn is_alpha(c: int) -> bool {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+}
+fn is_digit(c: int) -> bool { return c >= 48 && c <= 57; }
+fn add_tok(kind: int, text: string, line: int) -> void {
+    push(tk_kind, kind);
+    push(tk_text, text);
+    push(tk_line, line);
+}
+fn is_two_char_op(s: string) -> bool {
+    return s == "->" || s == "==" || s == "!=" || s == "<=" ||
+           s == ">=" || s == "&&" || s == "||";
+}
+fn is_sym_char(c: int) -> bool {
+    let syms: string = "(){}[];,=<>+-*/%!:&";
+    let i: int = 0;
+    while (i < len(syms)) {
+        if (char_at(syms, i) == c) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+fn lex() -> void {
+    let i: int = 0;
+    let line: int = 1;
+    while (i < src_len) {
+        let c: int = char_at(src, i);
+        if (c == 10) {
+            line = line + 1;
+            i = i + 1;
+        } else {
+            if (c == 32 || c == 9 || c == 13) {
+                i = i + 1;
+            } else {
+                if (c == 47 && i + 1 < src_len &&
+                    char_at(src, i + 1) == 47) {
+                    while (i < src_len && char_at(src, i) != 10) {
+                        i = i + 1;
+                    }
+                } else {
+                    if (is_alpha(c)) {
+                        let start: int = i;
+                        while (i < src_len &&
+                               (is_alpha(char_at(src, i)) ||
+                                is_digit(char_at(src, i)))) {
+                            i = i + 1;
+                        }
+                        add_tok(1, substr(src, start, i - start), line);
+                    } else {
+                        if (is_digit(c)) {
+                            while (i < src_len &&
+                                   is_digit(char_at(src, i))) {
+                                i = i + 1;
+                            }
+                            add_tok(2, "", line);
+                        } else {
+                            if (c == 34) {
+                                i = i + 1;
+                                while (i < src_len &&
+                                       char_at(src, i) != 34) {
+                                    if (char_at(src, i) == 92) {
+                                        i = i + 1;
+                                    }
+                                    i = i + 1;
+                                }
+                                i = i + 1;
+                                add_tok(3, "", line);
+                            } else {
+                                let two: string = substr(src, i, 2);
+                                if (i + 1 < src_len &&
+                                    is_two_char_op(two)) {
+                                    add_tok(4, two, line);
+                                    i = i + 2;
+                                } else {
+                                    if (is_sym_char(c)) {
+                                        add_tok(4, chr(c), line);
+                                        i = i + 1;
+                                    } else {
+                                        die("unexpected character: " +
+                                            chr(c));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    add_tok(0, "", line);
+}
+
+// ---------- token helpers ----------
+fn text_at(i: int) -> string {
+    if (i < 0 || i >= len(tk_text)) { return ""; }
+    return tk_text[i];
+}
+fn kind_at(i: int) -> int {
+    if (i < 0 || i >= len(tk_kind)) { return 0; }
+    return tk_kind[i];
+}
+fn line_at(i: int) -> int {
+    if (i < 0 || i >= len(tk_line)) { return 1; }
+    return tk_line[i];
+}
+fn is_sym_at(i: int, s: string) -> bool {
+    return kind_at(i) == 4 && text_at(i) == s;
+}
+fn matching(i: int, open_s: string, close_s: string) -> int {
+    let depth: int = 0;
+    let j: int = i;
+    while (j < len(tk_kind) && kind_at(j) != 0) {
+        if (is_sym_at(j, open_s)) { depth = depth + 1; }
+        if (is_sym_at(j, close_s)) {
+            depth = depth - 1;
+            if (depth == 0) { return j; }
+        }
+        j = j + 1;
+    }
+    return j;
+}
+fn find_semi(i: int) -> int {
+    let j: int = i;
+    let depth: int = 0;
+    while (j < len(tk_kind) && kind_at(j) != 0) {
+        if (is_sym_at(j, "(") || is_sym_at(j, "[") ||
+            is_sym_at(j, "{")) { depth = depth + 1; }
+        if (is_sym_at(j, ")") || is_sym_at(j, "]") ||
+            is_sym_at(j, "}")) {
+            if (depth == 0) { return j; }
+            depth = depth - 1;
+        }
+        if (depth == 0 && is_sym_at(j, ";")) { return j; }
+        j = j + 1;
+    }
+    return j;
+}
+
+// ---------- variables ----------
+fn find_var(name: string) -> int {
+    let i: int = len(v_name) - 1;
+    while (i >= 0) {
+        if (v_active[i] == 1 && v_name[i] == name) { return i; }
+        i = i - 1;
+    }
+    return -1;
+}
+fn declare(name: string, owned: int, depth: int, is_global: int,
+           btarget: string, bkind: int) -> int {
+    push(v_name, name);
+    push(v_owned, owned);
+    push(v_moved, 0);
+    push(v_shared, 0);
+    push(v_mut, 0);
+    push(v_depth, depth);
+    push(v_active, 1);
+    push(v_global, is_global);
+    push(v_btarget, btarget);
+    push(v_bkind, bkind);
+    return len(v_name) - 1;
+}
+fn pop_scope(depth: int) -> void {
+    let i: int = len(v_name) - 1;
+    while (i >= 0) {
+        if (v_active[i] == 1 && v_depth[i] == depth) {
+            if (v_bkind[i] != 0 && v_btarget[i] != "") {
+                let t: int = find_var(v_btarget[i]);
+                if (t >= 0 && t != i) {
+                    if (v_bkind[i] == 1 && v_shared[t] > 0) {
+                        v_shared[t] = v_shared[t] - 1;
+                    }
+                    if (v_bkind[i] == 2) { v_mut[t] = 0; }
+                }
+            }
+            v_active[i] = 0;
+        }
+        i = i - 1;
+    }
+}
+
+// ---------- core checks ----------
+fn check_read(vi: int, line: int) -> void {
+    if (v_moved[vi] == 1) {
+        report(line, "use of moved value '" + v_name[vi] + "'");
+        return;
+    }
+    if (v_bkind[vi] == 0 && v_mut[vi] == 1) {
+        report(line, "use of '" + v_name[vi] +
+               "' while it is mutably borrowed");
+    }
+}
+fn do_move(vi: int, line: int) -> void {
+    if (v_moved[vi] == 1) {
+        report(line, "use of moved value '" + v_name[vi] + "'");
+        return;
+    }
+    if (v_bkind[vi] == 1) { return; } // shared borrow copies
+    if (v_bkind[vi] == 2) {
+        v_moved[vi] = 1; // exclusive borrow moves, target stays held
+        return;
+    }
+    if (v_owned[vi] == 0) { return; } // int / bool copy
+    if (v_global[vi] == 1) {
+        report(line, "cannot move global '" + v_name[vi] +
+               "'; borrow it instead");
+        return;
+    }
+    if (v_shared[vi] > 0 || v_mut[vi] == 1) {
+        report(line, "cannot move '" + v_name[vi] +
+               "' while it is borrowed");
+        return;
+    }
+    v_moved[vi] = 1;
+}
+fn do_borrow(vi: int, kind: int, line: int, transient: int) -> void {
+    if (v_moved[vi] == 1) {
+        report(line, "use of moved value '" + v_name[vi] + "'");
+        return;
+    }
+    if (v_bkind[vi] != 0) {
+        report(line, "cannot re-borrow '" + v_name[vi] +
+               "' in the pilot checker; borrow the owner");
+        return;
+    }
+    if (kind == 1 && v_mut[vi] == 1) {
+        report(line, "cannot borrow '" + v_name[vi] +
+               "' as shared while it is mutably borrowed");
+        return;
+    }
+    if (kind == 2 && v_mut[vi] == 1) {
+        report(line, "cannot borrow '" + v_name[vi] +
+               "' as mutable more than once at a time");
+        return;
+    }
+    if (kind == 2 && v_shared[vi] > 0) {
+        report(line, "cannot borrow '" + v_name[vi] +
+               "' as mutable while it is shared-borrowed");
+        return;
+    }
+    if (kind == 1) { v_shared[vi] = v_shared[vi] + 1; }
+    if (kind == 2) { v_mut[vi] = 1; }
+    if (transient == 1) {
+        push(tr_var, vi);
+        push(tr_kind, kind);
+    }
+}
+fn release_transients() -> void {
+    let i: int = 0;
+    while (i < len(tr_var)) {
+        let vi: int = tr_var[i];
+        if (tr_kind[i] == 1 && v_shared[vi] > 0) {
+            v_shared[vi] = v_shared[vi] - 1;
+        }
+        if (tr_kind[i] == 2) { v_mut[vi] = 0; }
+        i = i + 1;
+    }
+    tr_var = [];
+    tr_kind = [];
+}
+
+// ---------- signatures ----------
+fn param_mode(fname: string, index: int) -> int {
+    // builtins borrow instead of taking ownership
+    if (fname == "push") {
+        if (index == 0) { return 2; }
+        return 0;
+    }
+    if (fname == "print" || fname == "say" || fname == "task" ||
+        fname == "spawn" || fname == "len" || fname == "char_at" ||
+        fname == "substr" || fname == "write_file" ||
+        fname == "write_stdout" || fname == "str_to_int" ||
+        fname == "exec" || fname == "getenv" ||
+        fname == "read_file") { return 1; }
+    let i: int = 0;
+    while (i < len(sig_fn)) {
+        if (sig_fn[i] == fname && sig_index[i] == index) {
+            return sig_mode[i];
+        }
+        i = i + 1;
+    }
+    return 0; // unknown function: plain by-value, moves owned args
+}
+// Parse a type starting at token i. Returns token after the type.
+// Sets globals via arrays is awkward in PawLang, so callers use
+// type_owned_at / type_bkind_at probes below instead.
+fn type_bkind_at(i: int) -> int {
+    if (is_sym_at(i, "&")) {
+        if (text_at(i + 1) == "mut") { return 2; }
+        return 1;
+    }
+    return 0;
+}
+fn type_base_at(i: int) -> int {
+    let j: int = i;
+    if (is_sym_at(j, "&")) { j = j + 1; }
+    if (text_at(j) == "mut") { j = j + 1; }
+    return j;
+}
+fn type_owned_at(i: int) -> int {
+    let j: int = type_base_at(i);
+    if (text_at(j) == "string") { return 1; }
+    if (is_sym_at(j + 1, "[")) { return 1; } // any array is owned
+    return 0;
+}
+fn type_end_at(i: int) -> int {
+    let j: int = type_base_at(i) + 1;
+    if (is_sym_at(j, "[")) { j = j + 2; }
+    return j;
+}
+fn prescan_signatures() -> void {
+    let i: int = 0;
+    while (i < len(tk_kind) && kind_at(i) != 0) {
+        if (text_at(i) == "fn" && kind_at(i + 1) == 1 &&
+            is_sym_at(i + 2, "(")) {
+            let fname: string = text_at(i + 1);
+            let close: int = matching(i + 2, "(", ")");
+            let index: int = 0;
+            let j: int = i + 3;
+            while (j < close) {
+                // param: name : type
+                if (kind_at(j) == 1 && is_sym_at(j + 1, ":")) {
+                    push(sig_fn, fname);
+                    push(sig_index, index);
+                    push(sig_mode, type_bkind_at(j + 2));
+                    index = index + 1;
+                    j = type_end_at(j + 2);
+                } else {
+                    j = j + 1;
+                }
+            }
+            i = close;
+        }
+        i = i + 1;
+    }
+}
+
+// ---------- expression evaluation over token range [a, b) ----------
+fn eval_range(a: int, b: int) -> void {
+    let j: int = a;
+    while (j < b) {
+        if (is_sym_at(j, "&")) {
+            let kind: int = 1;
+            let k: int = j + 1;
+            if (text_at(k) == "mut") { kind = 2; k = k + 1; }
+            if (kind_at(k) == 1) {
+                let vi: int = find_var(text_at(k));
+                if (vi >= 0) { do_borrow(vi, kind, line_at(j), 1); }
+                j = k + 1;
+            } else {
+                j = k;
+            }
+        } else {
+            if (is_sym_at(j, "[")) {
+                // array literal or index: bare owned elements move
+                let close: int = matching(j, "[", "]");
+                if (close > b) { close = b; }
+                eval_elements(j + 1, close);
+                j = close + 1;
+            } else {
+                if (kind_at(j) == 1 && is_sym_at(j + 1, "(")) {
+                    let close: int = matching(j + 1, "(", ")");
+                    if (close > b) { close = b; }
+                    eval_args(text_at(j), j + 2, close);
+                    j = close + 1;
+                } else {
+                    if (kind_at(j) == 1) {
+                        let vi: int = find_var(text_at(j));
+                        if (vi >= 0) { check_read(vi, line_at(j)); }
+                    }
+                    j = j + 1;
+                }
+            }
+        }
+    }
+}
+fn eval_elements(a: int, b: int) -> void {
+    let start: int = a;
+    let j: int = a;
+    let depth: int = 0;
+    while (j <= b) {
+        if (j < b && (is_sym_at(j, "(") || is_sym_at(j, "["))) {
+            depth = depth + 1;
+        }
+        if (j < b && (is_sym_at(j, ")") || is_sym_at(j, "]"))) {
+            depth = depth - 1;
+        }
+        if (j == b || (depth == 0 && is_sym_at(j, ","))) {
+            if (start < j) { eval_one_move_or_range(start, j); }
+            start = j + 1;
+        }
+        j = j + 1;
+    }
+}
+fn eval_one_move_or_range(a: int, b: int) -> void {
+    if (b - a == 1 && kind_at(a) == 1) {
+        let vi: int = find_var(text_at(a));
+        if (vi >= 0) {
+            do_move(vi, line_at(a));
+            return;
+        }
+    }
+    eval_range(a, b);
+}
+fn eval_args(fname: string, a: int, b: int) -> void {
+    let start: int = a;
+    let j: int = a;
+    let depth: int = 0;
+    let index: int = 0;
+    while (j <= b) {
+        if (j < b && (is_sym_at(j, "(") || is_sym_at(j, "["))) {
+            depth = depth + 1;
+        }
+        if (j < b && (is_sym_at(j, ")") || is_sym_at(j, "]"))) {
+            depth = depth - 1;
+        }
+        if (j == b || (depth == 0 && is_sym_at(j, ","))) {
+            if (start < j) {
+                eval_arg(fname, index, start, j);
+                index = index + 1;
+            }
+            start = j + 1;
+        }
+        j = j + 1;
+    }
+}
+fn eval_arg(fname: string, index: int, a: int, b: int) -> void {
+    if (b - a == 1 && kind_at(a) == 1) {
+        let vi: int = find_var(text_at(a));
+        if (vi >= 0) {
+            let mode: int = param_mode(fname, index);
+            if (mode == 0) { do_move(vi, line_at(a)); }
+            if (mode == 1) {
+                if (v_bkind[vi] != 0) { check_read(vi, line_at(a)); }
+                else { do_borrow(vi, 1, line_at(a), 1); }
+            }
+            if (mode == 2) {
+                if (v_bkind[vi] != 0) { check_read(vi, line_at(a)); }
+                else { do_borrow(vi, 2, line_at(a), 1); }
+            }
+            return;
+        }
+    }
+    eval_range(a, b);
+}
+
+// ---------- main scan ----------
+fn check_program() -> void {
+    prescan_signatures();
+    let depth: int = 0;
+    let i: int = 0;
+    while (i < len(tk_kind) && kind_at(i) != 0) {
+        let word: string = text_at(i);
+        if (word == "fn" && kind_at(i + 1) == 1) {
+            // declare params in the body scope, skip to the brace
+            let open: int = i + 2;
+            let close: int = matching(open, "(", ")");
+            let j: int = open + 1;
+            while (j < close) {
+                if (kind_at(j) == 1 && is_sym_at(j + 1, ":")) {
+                    let bk: int = type_bkind_at(j + 2);
+                    let owned: int = 0;
+                    if (bk == 0) { owned = type_owned_at(j + 2); }
+                    declare(text_at(j), owned, depth + 1, 0, "", bk);
+                    j = type_end_at(j + 2);
+                } else {
+                    j = j + 1;
+                }
+            }
+            i = close + 1;
+            while (i < len(tk_kind) && is_sym_at(i, "{") == false &&
+                   kind_at(i) != 0) { i = i + 1; }
+            depth = depth + 1;
+            i = i + 1; // past {
+        } else {
+            if (is_sym_at(i, "{")) {
+                depth = depth + 1;
+                i = i + 1;
+            } else {
+                if (is_sym_at(i, "}")) {
+                    pop_scope(depth);
+                    depth = depth - 1;
+                    i = i + 1;
+                } else {
+                    if (word == "let" && kind_at(i + 1) == 1) {
+                        i = check_let(i, depth);
+                    } else {
+                        if (word == "return") {
+                            i = check_return(i);
+                        } else {
+                            if (word == "if" || word == "while") {
+                                let open: int = i + 1;
+                                let close: int =
+                                    matching(open, "(", ")");
+                                eval_range(open + 1, close);
+                                release_transients();
+                                i = close + 1;
+                            } else {
+                                if (word == "else") {
+                                    i = i + 1;
+                                } else {
+                                    i = check_statement(i);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+fn check_let(i: int, depth: int) -> int {
+    let name: string = text_at(i + 1);
+    let ty: int = i + 3; // let name : type
+    let bk: int = type_bkind_at(ty);
+    let owned: int = 0;
+    if (bk == 0) { owned = type_owned_at(ty); }
+    let j: int = type_end_at(ty);
+    let is_global: int = 0;
+    if (depth == 0) { is_global = 1; }
+    if (is_sym_at(j, "=")) {
+        let semi: int = find_semi(j + 1);
+        let a: int = j + 1;
+        if (is_sym_at(a, "&")) {
+            // persistent borrow binding until end of block
+            let kind: int = 1;
+            let k: int = a + 1;
+            if (text_at(k) == "mut") { kind = 2; k = k + 1; }
+            let target: string = text_at(k);
+            let vi: int = find_var(target);
+            if (vi >= 0) { do_borrow(vi, kind, line_at(a), 0); }
+            declare(name, 0, depth, is_global, target, kind);
+        } else {
+            if (semi - a == 1 && kind_at(a) == 1 &&
+                find_var(text_at(a)) >= 0) {
+                let vi: int = find_var(text_at(a));
+                let bt: string = v_btarget[vi];
+                let bkk: int = v_bkind[vi];
+                do_move(vi, line_at(a));
+                if (bkk != 0) {
+                    declare(name, 0, depth, is_global, bt, bkk);
+                } else {
+                    declare(name, owned, depth, is_global, "", 0);
+                }
+            } else {
+                eval_range(a, semi);
+                release_transients();
+                declare(name, owned, depth, is_global, "", bk);
+            }
+        }
+        return semi + 1;
+    }
+    declare(name, owned, depth, is_global, "", bk);
+    return find_semi(j) + 1;
+}
+fn check_return(i: int) -> int {
+    let semi: int = find_semi(i + 1);
+    let a: int = i + 1;
+    if (a < semi && is_sym_at(a, "&")) {
+        report(line_at(i), "cannot return a borrow of a local value; " +
+               "it would escape its scope");
+    } else {
+        if (semi - a == 1 && kind_at(a) == 1 &&
+            find_var(text_at(a)) >= 0) {
+            do_move(find_var(text_at(a)), line_at(a));
+        } else {
+            eval_range(a, semi);
+        }
+    }
+    release_transients();
+    return semi + 1;
+}
+fn check_statement(i: int) -> int {
+    // assignment: name = expr ;
+    if (kind_at(i) == 1 && is_sym_at(i + 1, "=")) {
+        let semi: int = find_semi(i + 2);
+        let a: int = i + 2;
+        if (semi - a == 1 && kind_at(a) == 1 &&
+            find_var(text_at(a)) >= 0) {
+            do_move(find_var(text_at(a)), line_at(a));
+        } else {
+            eval_range(a, semi);
+        }
+        let vi: int = find_var(text_at(i));
+        if (vi >= 0 && v_bkind[vi] == 0 &&
+            (v_shared[vi] > 0 || v_mut[vi] == 1)) {
+            report(line_at(i), "cannot assign to '" + text_at(i) +
+                   "' while it is borrowed");
+        }
+        if (vi >= 0) { v_moved[vi] = 0; } // assignment revives
+        release_transients();
+        return semi + 1;
+    }
+    // index assignment: name [ index ] = expr ;
+    if (kind_at(i) == 1 && is_sym_at(i + 1, "[")) {
+        let close: int = matching(i + 1, "[", "]");
+        if (is_sym_at(close + 1, "=")) {
+            let semi: int = find_semi(close + 2);
+            eval_range(i + 2, close);
+            eval_range(close + 2, semi);
+            let vi: int = find_var(text_at(i));
+            if (vi >= 0) {
+                if (v_moved[vi] == 1) {
+                    report(line_at(i), "use of moved value '" +
+                           text_at(i) + "'");
+                }
+                if (v_bkind[vi] == 0 && v_shared[vi] > 0) {
+                    report(line_at(i), "cannot mutate '" +
+                           text_at(i) +
+                           "' while it is shared-borrowed");
+                }
+                if (v_bkind[vi] == 0 && v_mut[vi] == 1) {
+                    report(line_at(i), "cannot mutate '" +
+                           text_at(i) +
+                           "' while it is mutably borrowed");
+                }
+            }
+            release_transients();
+            return semi + 1;
+        }
+    }
+    // plain expression statement
+    let semi: int = find_semi(i);
+    if (semi == i) { return i + 1; }
+    eval_range(i, semi);
+    release_transients();
+    return semi + 1;
+}
+
+fn main() -> int {
+    if (arg_count() < 2) {
+        print("usage: pawcheck <input.paw>");
+        return 1;
+    }
+    if (arg(1) == "--help") {
+        print("pawcheck - PawLang ownership and borrowing checker");
+        print("usage: pawcheck <input.paw>");
+        return 0;
+    }
+    init_globals();
+    src = read_file(arg(1));
+    src_len = len(src);
+    lex();
+    check_program();
+    if (errors > 0) {
+        print("pawcheck: " + int_to_str(errors) + " error(s)");
+        return 1;
+    }
+    print("pawcheck: ok (ownership and borrowing)");
+    return 0;
+}

@@ -1,0 +1,7 @@
+fn bad() -> &string {
+    let s: string = "paw";
+    return &s;
+}
+fn main() -> int {
+    return 0;
+}

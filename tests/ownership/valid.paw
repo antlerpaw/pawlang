@@ -1,0 +1,35 @@
+// Valid: shared borrows, one exclusive borrow in a block,
+// a move, copy types, builtin borrows.
+fn shout(s: &string) -> string {
+    return s + "!";
+}
+fn grow(xs: &mut int[]) -> void {
+    push(xs, 4);
+}
+fn take(s: string) -> int {
+    return len(s);
+}
+fn main() -> int {
+    let name: string = "paw";
+    let a: &string = &name;
+    let b: &string = &name;
+    print(a);
+    print(b);
+    print(shout(&name));
+    let n: int = 41;
+    let m: int = n;
+    print(n + m);
+    let xs: int[] = [1, 2, 3];
+    {
+        let w: &mut int[] = &mut xs;
+        push(w, 9);
+    }
+    grow(&mut xs);
+    print(len(xs));
+    let owned: string = "antler";
+    let moved_to: string = owned;
+    print(moved_to);
+    print(take(moved_to));
+    print(name);
+    return 0;
+}

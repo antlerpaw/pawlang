@@ -1,0 +1,10 @@
+fn take(s: string) -> int {
+    return len(s);
+}
+fn main() -> int {
+    let s: string = "paw";
+    let r: &string = &s;
+    print(take(s));
+    print(r);
+    return 0;
+}
