@@ -1,0 +1,52 @@
+// pawunsafe.paw - explicit unsafe checker pilot, PawLang itself.
+// Privileged builtins exec getenv read_file write_file exit may
+// only be called inside unsafe { } or unsafe fn. Pilot lexical
+// scan, not integrated into pawc yet. DAO #871 passed 4/4.
+let errors: int;
+fn contains(s: string, needle: string) -> bool {
+    let i: int = 0;
+    while (i + len(needle) <= len(s)) {
+        if (substr(s, i, len(needle)) == needle) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+fn check_priv(s: string, name: string, line: int, depth: int) -> void {
+    if (contains(s, name + "(") && depth == 0) {
+        print("pawunsafe: error: line " + int_to_str(line) + ": privileged builtin '" + name + "' outside unsafe");
+        errors = errors + 1;
+    }
+}
+fn main() -> int {
+    if (arg_count() < 2) { print("usage: pawunsafe file.paw"); return 1; }
+    let src: string = read_file(arg(1));
+    errors = 0;
+    let depth: int = 0;
+    let pending: int = 0;
+    let line: int = 1;
+    let start: int = 0;
+    let i: int = 0;
+    while (i <= len(src)) {
+        if (i == len(src) || char_at(src, i) == 10) {
+            let s: string = substr(src, start, i - start);
+            if (contains(s, "unsafe fn")) { pending = 1; }
+            if (contains(s, "unsafe {")) { depth = depth + 1; }
+            if (pending == 1 && contains(s, "{")) { depth = depth + 1; pending = 0; }
+            check_priv(s, "exec", line, depth);
+            check_priv(s, "getenv", line, depth);
+            check_priv(s, "read_file", line, depth);
+            check_priv(s, "write_file", line, depth);
+            check_priv(s, "exit", line, depth);
+            if (contains(s, "}") && depth > 0 && contains(s, "unsafe") == false) {
+                // pilot: closing brace may end unsafe block
+                if (contains(s, "fn ") == false) { depth = depth - 1; }
+            }
+            line = line + 1;
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    if (errors > 0) { return 1; }
+    print("pawunsafe: ok");
+    return 0;
+}

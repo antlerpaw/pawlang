@@ -1,0 +1,7 @@
+fn main() -> int {
+    unsafe {
+        let x: string = getenv("HOME");
+        print(x);
+    }
+    return 0;
+}
