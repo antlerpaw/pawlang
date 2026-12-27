@@ -68,6 +68,7 @@ if command -v node >/dev/null 2>&1; then
   sh wasm/build.sh
   node tests/wasm_test.mjs
   sh tests/wasm_arrays_parity.sh
+  sh tests/wasm_strings_parity.sh
 fi
 
 echo "ALL TESTS PASSED"

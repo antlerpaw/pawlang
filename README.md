@@ -226,21 +226,27 @@ node tests/wasm_test.mjs
 ```
 
 Supported subset, honestly: int/bool (i32), locals, globals,
-if/else, while, recursion, bitwise operators, string literals as
-print/say arguments or `str_ptr`, line-based `include "file.paw";`,
-and host builtins `fb_pixel`, `fb_clear`, `key_poll`,
-`rand_below`, `peek`, `poke`, `peek8`, `poke8`, `beep`,
-`timer_now_s`, `timer_ms`. `int[]`/`bool[]` arrays work too:
-literals, index read/write, `len`, `push` with doubling growth,
-aliasing, array params/returns/globals, on a bump heap at
-65536..262144 in linear memory (leaked by design, like the
-x86-64 runtime); out-of-bounds and null-array access trap,
-mirroring the x86-64 panic, and `len` of a null array is 0.
-String variables and `string[]` die loudly in this backend
-until the byte-string runtime lands. Array parity proof:
-`wasm/examples/arrays.paw` (same source, both backends) plus
-`sh tests/wasm_arrays_parity.sh`, which diffs native stdout
-against wasm stdout byte for byte.
+if/else, while, recursion, bitwise operators, line-based
+`include "file.paw";`, and host builtins `fb_pixel`, `fb_clear`,
+`key_poll`, `rand_below`, `peek`, `poke`, `peek8`, `poke8`,
+`beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays
+`int[]`/`bool[]`/`string[]` work too: literals, index read/write,
+`len`, `push` with doubling growth, aliasing, array
+params/returns/globals, on a bump heap at 65536..262144 in linear
+memory (leaked by design, like the x86-64 runtime);
+out-of-bounds and null-array access trap, mirroring the x86-64
+panic, and `len` of a null array is 0. Strings are values too:
+variables/params/returns/globals, `+` concat, `==`/`!=`, `len`,
+`s[i]`/`char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
+print of any string expression. They are NUL-terminated byte
+strings exactly like the x86-64 runtime (`len` counts bytes,
+`chr(0)` is `""`, null reads as `""`), allocated on the same
+bump heap; string bounds trap mirrors the x86-64 panic. Parity
+proof: `wasm/examples/arrays.paw` and `wasm/examples/strings.paw`
+(same source, both backends) plus `sh tests/wasm_arrays_parity.sh`
+and `sh tests/wasm_strings_parity.sh`, which diff native stdout
+against wasm stdout byte for byte. Still dying loudly: nested
+arrays, file/arg/env/exec builtins, `write_stdout`.
 
 `wasm/stdlib.paw` is the PawLang scene stdlib games include:
 the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,

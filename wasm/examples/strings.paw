@@ -1,0 +1,102 @@
+// strings.paw - string/string[] parity probes for the wasm backend.
+// Plain PawLang only (no host builtins), so the exact same source
+// compiles with the x86-64 backend and with pawc-wasm; main()
+// must print byte-identical lines on both. See
+// tests/wasm_strings_parity.sh and tests/wasm_test.mjs.
+// Strings are NUL-terminated byte strings on both backends, so
+// len/char_at count bytes (UTF-8 included) and chr(0) is "".
+
+let gname: string = "paw";
+let gwords: string[];
+let gnull: string;
+
+fn greet(name: string) -> string {
+    return "hi " + name + "!";
+}
+
+fn join(words: string[], sep: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(words)) {
+        if (i > 0) { out = out + sep; }
+        out = out + words[i];
+        i = i + 1;
+    }
+    return out;
+}
+
+fn make_words() -> string[] {
+    let ws: string[] = [];
+    push(ws, "one");
+    push(ws, "two" + chr(33));
+    return ws;
+}
+
+fn null_test() -> int {
+    let n: int = len(gnull);
+    if (gnull == "") { n = n + 10; }
+    if (gnull + "x" == "x") { n = n + 100; }
+    return n;
+}
+
+fn alias_test() -> string {
+    let a: string[] = ["a", "b"];
+    let b: string[] = a;
+    b[0] = "z";
+    push(b, "c");
+    return join(a, "-") + ":" + int_to_str(len(a));
+}
+
+fn growth_test(n: int) -> string {
+    let s: string = "";
+    let i: int = 0;
+    while (i < n) {
+        s = s + chr(97 + i % 26);
+        i = i + 1;
+    }
+    return int_to_str(len(s)) + ":" + substr(s, 0, 4) + ":" +
+        substr(s, n - 2, 99);
+}
+
+fn char_oob() -> int {
+    let s: string = "abc";
+    return s[3];
+}
+
+fn substr_oob() -> string {
+    return substr("abc", 4, 1);
+}
+
+fn chr_oob() -> string {
+    return chr(256);
+}
+
+fn main() -> int {
+    print("strings parity");
+    print(greet(gname));
+    print(greet("debil" + " i " + "pedal"));
+    print(null_test());
+    print(gnull);
+    print(join(["antler", "paw", "labs"], "/"));
+    gwords = make_words();
+    print(join(gwords, ","));
+    print(alias_test());
+    print(len("pieczątka"));
+    print(char_at("abc", 1));
+    print("abc"[2]);
+    print(substr("hello world", 6, 99));
+    print(substr("abc", 3, 5) + "end");
+    print(chr(65) + chr(0) + "B");
+    print(len(chr(0)));
+    print(int_to_str(0) + " " + int_to_str(-42) + " " +
+        int_to_str(2000000000));
+    print(str_to_int("  -123x") + str_to_int("nope"));
+    print(growth_test(60));
+    if ("ab" + "c" == "abc" && "abc" != "abd") {
+        print("eq ok");
+    }
+    let esc: string = "a\tb";
+    print(len(esc));
+    print(len(["x", "yy", "zzz"]));
+    return 0;
+}

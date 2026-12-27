@@ -341,4 +341,24 @@ check("array bounds trap like the x86-64 panic", () => {
   assert.throws(() => arrays.ex.set_oob(), WebAssembly.RuntimeError);
 });
 
+// ---- strings + string[] (wasm/examples/strings.paw) ----
+// Same source compiles on x86-64; tests/wasm_strings_parity.sh
+// diffs native stdout against this log byte for byte.
+const strings = await load("wasm/examples/strings.wasm");
+check("strings main log matches x86-64 parity output", () => {
+  assert.equal(strings.ex.main(), 0);
+  assert.deepEqual(strings.log, ["strings parity", "hi paw!",
+    "hi debil i pedal!", "110", "", "antler/paw/labs", "one,two!",
+    "z-b-c:3", "10", "98", "99", "world", "end", "AB", "0",
+    "0 -42 2000000000", "-123", "60:abcd:gh", "eq ok", "3", "3"]);
+});
+check("string null reads as empty, concat with null", () => {
+  assert.equal(strings.ex.null_test(), 110);
+});
+check("string bounds trap like the x86-64 panic", () => {
+  assert.throws(() => strings.ex.char_oob(), WebAssembly.RuntimeError);
+  assert.throws(() => strings.ex.substr_oob(), WebAssembly.RuntimeError);
+  assert.throws(() => strings.ex.chr_oob(), WebAssembly.RuntimeError);
+});
+
 console.log(`wasm tests: ${passed}/${passed} passed`);

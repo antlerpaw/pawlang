@@ -24,12 +24,15 @@ TempleOS Paw, rewritten in PawLang.
 
 ## Honest limits of the pilot backend
 
-- int/bool (i32) plus int[]/bool[] arrays on a bump heap
-  (65536..262144, bounds/null trap, parity-tested against the
-  x86-64 backend in tests/wasm_arrays_parity.sh). String
-  literals only as print/say/task/spawn arguments or str_ptr.
-  No string variables, string[] or concatenation in the wasm
-  backend yet; unsupported code dies loudly.
+- int/bool (i32) plus int[]/bool[]/string[] arrays and string
+  values on a bump heap (65536..262144, bounds/null trap,
+  parity-tested against the x86-64 backend in
+  tests/wasm_arrays_parity.sh and tests/wasm_strings_parity.sh).
+  Strings are NUL-terminated byte strings like the x86-64
+  runtime: concat, ==/!=, len, char_at/s[i], substr, chr,
+  int_to_str, str_to_int, string params/returns/globals.
+  Unsupported code (nested arrays, file/arg/env/exec,
+  write_stdout) dies loudly.
 - WAT text stage exists because PawLang strings are C strings and
   cannot hold NUL bytes, so the compiler cannot emit binary wasm
   directly yet. Next step: byte-string runtime, then direct
@@ -39,9 +42,11 @@ TempleOS Paw, rewritten in PawLang.
 
 ## Stages after the pilot
 
-1. Byte strings in the wasm backend (arrays landed, see above),
-   parity tests against the x86-64 backend on the same `.paw`
-   programs.
+1. Byte strings in the wasm backend: landed (see above) with
+   parity tests on the same `.paw` programs. Remaining from
+   this stage: direct binary wasm emission once the native
+   runtime grows length-prefixed byte strings, then wat2wasm
+   retires.
 2. TempleOS Paw: terminal, DolDoc-flavoured viewer, font,
    file browser over host imports, all in PawLang.
 3. Snake: port the new-era handcrafted mode rules to PawLang
