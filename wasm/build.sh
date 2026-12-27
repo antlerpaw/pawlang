@@ -20,6 +20,7 @@ build_wasm() {
 
 mkdir -p wasm/examples templeos-paw/wasm
 build_wasm wasm/examples/fib.paw wasm/examples/fib.wasm
+build_wasm wasm/examples/gaps.paw wasm/examples/gaps.wasm
 build_wasm templeos-paw/templeos.paw templeos-paw/wasm/templeos.wasm
 build_wasm templeos-paw/snake.paw templeos-paw/wasm/snake.wasm
 build_wasm templeos-paw/puppygirl.paw templeos-paw/wasm/puppygirl.wasm

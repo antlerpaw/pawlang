@@ -107,7 +107,12 @@ const OPS = {
   "i32.ge_s": [0x4e],
   "i32.add": [0x6a], "i32.sub": [0x6b], "i32.mul": [0x6c],
   "i32.div_s": [0x6d], "i32.rem_s": [0x6f],
-  "i32.and": [0x71], "i32.or": [0x72],
+  "i32.and": [0x71], "i32.or": [0x72], "i32.xor": [0x73],
+  "i32.shl": [0x74], "i32.shr_s": [0x75], "i32.shr_u": [0x76],
+  "i32.div_u": [0x6e], "i32.rem_u": [0x70],
+  "i32.load8_u": [0x2d, 0, 0], "i32.store8": [0x3a, 0, 0],
+  "i32.lt_u": [0x49], "i32.gt_u": [0x4b],
+  "i32.le_u": [0x4d], "i32.ge_u": [0x4f],
 };
 
 const mod = parse(tokenize(readFileSync(input, "utf8")));

@@ -18,18 +18,24 @@
 <body>
 <h1>TempleOS Paw</h1>
 <p>PawLang compiled to WebAssembly. Bundled: Snake, Puppygirl vs Jelenie.
-Keys: 1 / 2 in TempleOS, arrows or WASD in games, swipe on phone.</p>
+Keys: 1 Snake, 2 Puppygirl, 3 oracle, 4 DolDoc, 0 menu, m mute;
+arrows or WASD in games, swipe on phone.</p>
 <div>
   <button data-app="templeos">TempleOS Paw</button>
   <button data-app="snake">Snake</button>
   <button data-app="puppygirl">Puppygirl vs Jelenie</button>
+  <button data-key="51">Oracle</button>
+  <button data-key="52">DolDoc</button>
+  <button data-key="109">Mute</button>
 </div>
 <canvas id="screen" width="640" height="480"></canvas>
 <div id="log"></div>
 <script>
 "use strict";
-// Thin host only: framebuffer, keys, random, print. All program
-// logic lives in the .paw sources compiled to wasm/*.wasm.
+// Thin host only: framebuffer, keys, random, print, a square-wave
+// beep player and two clocks. All program logic, the 16-color
+// palette, beep table, oracle, DolDoc and cloud timer live in the
+// .paw sources compiled to wasm/*.wasm.
 const canvas = document.getElementById("screen");
 const ctx = canvas.getContext("2d");
 const img = ctx.createImageData(640, 480);
@@ -48,6 +54,27 @@ function setPixel(x, y, color) {
   img.data[o + 2] = color & 255;
   img.data[o + 3] = 255;
 }
+let audioCtx = null;
+function beep(freq, ms) {
+  // Square wave, quiet, short fades. Browsers require a user
+  // gesture before audio; until then beeps are silent, never errors.
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext ||
+      window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") { audioCtx.resume(); return; }
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "square";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.08, t + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + ms / 1000 + 0.02);
+  } catch (e) { /* no audio means silence */ }
+}
 const env = {
   print_i32: (v) => { logEl.textContent += v + "\n"; },
   print_str: (ptr, len) => {
@@ -61,6 +88,9 @@ const env = {
   },
   key_poll: () => pendingKey,
   rand_below: (n) => Math.floor(Math.random() * n),
+  beep,
+  timer_now_s: () => Math.floor(Date.now() / 1000),
+  timer_ms: () => Math.floor(performance.now()),
 };
 
 async function loadApp(name) {
@@ -77,11 +107,15 @@ async function loadApp(name) {
 document.querySelectorAll("button[data-app]").forEach((b) => {
   b.addEventListener("click", () => loadApp(b.dataset.app));
 });
+document.querySelectorAll("button[data-key]").forEach((b) => {
+  b.addEventListener("click", () => { pendingKey = +b.dataset.key; });
+});
 
 const KEYMAP = {
   ArrowUp: 1, KeyW: 1, ArrowDown: 2, KeyS: 2,
   ArrowLeft: 3, KeyA: 3, ArrowRight: 4, KeyD: 4,
-  Digit1: 49, Digit2: 50,
+  Digit1: 49, Digit2: 50, Digit3: 51, Digit4: 52, Digit0: 48,
+  KeyM: 109,
 };
 addEventListener("keydown", (e) => {
   if (KEYMAP[e.code]) { pendingKey = KEYMAP[e.code]; e.preventDefault(); }

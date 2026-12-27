@@ -1,0 +1,27 @@
+// oracle_sentences.paw - the 18 oracle sentences, verbatim content
+// data from the interpreter oracle (pedal's sentences), kept byte
+// for byte for parity. Selection logic is oracle_pick in
+// wasm/stdlib.paw; this file only speaks the chosen sentence.
+// All code and prose in this repo are English; these strings are
+// quoted content, like a poem in a test fixture.
+fn oracle_say(idx: int) -> void {
+    let n: int = ((idx % 18) + 18) % 18;
+    if (n == 0) { say("poczekaj powoli, świątynia też się budzi"); }
+    if (n == 1) { say("podejść czasem znaczy po prostu zostać"); }
+    if (n == 2) { say("ogonek na miejscu, dusza na miejscu"); }
+    if (n == 3) { say("jeleń stoi, bo ktoś musi pilnować snu"); }
+    if (n == 4) { say("pieczątka «poczekać» jest też modlitwą"); }
+    if (n == 5) { say("nie zgub sata andagi, reszta się znajdzie"); }
+    if (n == 6) { say("szesnaście kolorów, najpiękniejszy ten, co czeka"); }
+    if (n == 7) { say("terminal mruga, więc świątynia oddycha"); }
+    if (n == 8) { say("kto liczy linie, ten nie słyszy beepa"); }
+    if (n == 9) { say("poroże w górę, wątpliwości w dół"); }
+    if (n == 10) { say("menu jest krótkie, bo droga jest prosta"); }
+    if (n == 11) { say("wąż nie śpieszy się do raju, wąż go okrąża"); }
+    if (n == 12) { say("pieczątka na dziś: zrobiłeś dość, idź spać"); }
+    if (n == 13) { say("god word nie krzyczy, god word mruga kursorem"); }
+    if (n == 14) { say("sata andagi w kieszeni, strach zostaje za drzwiami"); }
+    if (n == 15) { say("boot to tylko świątynia otwierająca oczy"); }
+    if (n == 16) { say("jeśli zgubisz drogę, wpisz help i poczekaj"); }
+    if (n == 17) { say("cisza po beepie też jest odpowiedzią"); }
+}

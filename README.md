@@ -226,15 +226,25 @@ node tests/wasm_test.mjs
 ```
 
 Supported subset, honestly: int/bool (i32), locals, globals,
-if/else, while, recursion, string literals as print/say
-arguments, and host builtins `fb_pixel`, `fb_clear`, `key_poll`,
-`rand_below`, `peek`, `poke`. Arrays and string variables die
+if/else, while, recursion, bitwise operators, string literals as
+print/say arguments or `str_ptr`, line-based `include "file.paw";`,
+and host builtins `fb_pixel`, `fb_clear`, `key_poll`,
+`rand_below`, `peek`, `poke`, `peek8`, `poke8`, `beep`,
+`timer_now_s`, `timer_ms`. Arrays and string variables die
 loudly in this backend until the byte-string runtime lands.
+
+`wasm/stdlib.paw` is the PawLang scene stdlib games include:
+the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,
+particles, the beep event table with throttling and mute, seeded
+xorshift RNG, the Warsaw-date oracle, a DolDoc renderer with
+inline colors, and the 24 s cloud timer. Design and limits:
+`docs/PRETTY-PAWLANG.md`. Parity probes: `wasm/examples/gaps.paw`.
 
 `templeos-paw/` is TempleOS Paw rewritten in PawLang on wasm,
 with Snake and Puppygirl vs Jelenie bundled as PawLang game
-cores; the browser host only provides framebuffer, keys, random
-and print. Plan and limits: `docs/WASM-TEMPLEOS-PLAN.md`.
+cores, drawing only with `pal16`; the browser host only provides
+framebuffer, keys, random, print, a beep player and two clocks.
+Plan and limits: `docs/WASM-TEMPLEOS-PLAN.md`.
 
 ## Limitations (honest list)
 

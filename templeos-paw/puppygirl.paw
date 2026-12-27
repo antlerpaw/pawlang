@@ -2,6 +2,8 @@
 // Puppygirl collects bones, the deer chases her. Grid 32x24.
 // Keys from host: 1 up, 2 down, 3 left, 4 right (arrows and WASD).
 // Honest pilot core, not yet the full Puppygirl mode catalog.
+// Colors are pal16 only; beeps and particles from wasm/stdlib.paw.
+include "../wasm/stdlib.paw";
 
 let pup_x: int = 4;
 let pup_y: int = 12;
@@ -14,8 +16,8 @@ let lives: int = 3;
 let started: int = 0;
 
 fn place_bone() -> void {
-    bone_x = rand_below(32);
-    bone_y = rand_below(24);
+    bone_x = rng_below(32);
+    bone_y = rng_below(24);
 }
 
 fn init() -> void {
@@ -26,6 +28,7 @@ fn init() -> void {
     score_val = 0;
     lives = 3;
     started = 1;
+    rng_seed(warsaw_today() + timer_ms());
     place_bone();
 }
 
@@ -52,6 +55,7 @@ fn deer_step() -> void {
     }
     if (deer_x == pup_x && deer_y == pup_y) {
         lives = lives - 1;
+        beep_event(6);
         pup_x = 4;
         pup_y = 12;
         deer_x = 27;
@@ -59,34 +63,25 @@ fn deer_step() -> void {
     }
 }
 
-fn cell(gx: int, gy: int, color: int) -> void {
-    let yy: int = 0;
-    while (yy < 18) {
-        let xx: int = 0;
-        while (xx < 18) {
-            fb_pixel(gx * 20 + 1 + xx, gy * 20 + 1 + yy, color);
-            xx = xx + 1;
-        }
-        yy = yy + 1;
-    }
-}
-
-fn draw() -> void {
-    fb_clear(0);
-    cell(bone_x, bone_y, 16777215);
-    cell(deer_x, deer_y, 11141120);
-    cell(pup_x, pup_y, 16711935);
+fn draw(tick: int) -> void {
+    fb_clear(pal16(0));
+    let bone_c: int = pal16(15);
+    if (pulse(tick, 40) > 170) { bone_c = pal16(14); }
+    draw_cell(bone_x, bone_y, bone_c);
+    draw_cell(deer_x, deer_y, pal16(6));
+    draw_cell(pup_x, pup_y, pal16(13));
     let i: int = 0;
     while (i < lives) {
-        cell(i, 0, 16711680);
+        draw_cell(i, 0, pal16(12));
         i = i + 1;
     }
+    particles_draw();
 }
 
 fn frame(tick: int, key: int) -> int {
     if (started == 0) { init(); }
     if (lives <= 0) {
-        draw();
+        draw(tick);
         return score_val;
     }
     if (key == 1) { pup_y = clamp_y(pup_y - 1); }
@@ -95,10 +90,12 @@ fn frame(tick: int, key: int) -> int {
     if (key == 4) { pup_x = clamp_x(pup_x + 1); }
     if (pup_x == bone_x && pup_y == bone_y) {
         score_val = score_val + 1;
+        beep_event(2);
+        burst(bone_x * 20 + 10, bone_y * 20 + 10, pal16(13), 14);
         place_bone();
     }
     if (tick % 14 == 0 && tick > 0) { deer_step(); }
-    draw();
+    draw(tick);
     return score_val;
 }
 
@@ -109,6 +106,6 @@ fn get_pup_x() -> int { return pup_x; }
 fn main() -> int {
     init();
     say("Puppygirl vs Jelenie bundled, PawLang wasm");
-    draw();
+    draw(0);
     return score_val;
 }

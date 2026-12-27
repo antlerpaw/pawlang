@@ -1,9 +1,11 @@
 // Snake bundled with TempleOS Paw, written in PawLang, on wasm.
 // Grid 32x24, cell 20px on the 640x480 framebuffer. Body segments
 // live in linear memory at 4096 (x) and 8192 (y) via peek/poke,
-// because the wasm backend has no arrays yet. Honest pilot: this is
-// the bundled Snake core, not yet the full Snake 3D mode catalog.
-// Keys from host: 1 up, 2 down, 3 left, 4 right (arrows and WASD).
+// because the wasm backend has no arrays yet.
+// Colors are pal16 only (exactly 16), beeps, particles, the cloud
+// timer, sway and the sun ring all come from wasm/stdlib.paw plus
+// the rules below. Keys: 1 up, 2 down, 3 left, 4 right.
+include "../wasm/stdlib.paw";
 
 let head_x: int = 16;
 let head_y: int = 12;
@@ -15,6 +17,11 @@ let apple_y: int = 12;
 let score_val: int = 0;
 let alive: int = 1;
 let started: int = 0;
+let sway: int = 0;
+let last_turn_ms: int = -100000;
+let apple_sun_ms: int = 0;
+let head_shade: int = 0;
+let last_frame_ms: int = 0;
 
 fn seg_x(i: int) -> int { return peek(4096 + i * 4); }
 fn seg_y(i: int) -> int { return peek(8192 + i * 4); }
@@ -23,9 +30,27 @@ fn set_seg(i: int, x: int, y: int) -> void {
     poke(8192 + i * 4, y);
 }
 
+// Apples only spawn in the cloud shade, at least 3 cells from the
+// head; after 200 tries the cloud center cell is used, clamped.
 fn place_apple() -> void {
-    apple_x = rand_below(32);
-    apple_y = rand_below(24);
+    let tries: int = 0;
+    let done: int = 0;
+    while (tries < 200 && done == 0) {
+        let x: int = rng_below(32);
+        let y: int = rng_below(24);
+        if (cloud_shade(x, y) == 1 &&
+            paw_abs(x - head_x) + paw_abs(y - head_y) >= 3) {
+            apple_x = x;
+            apple_y = y;
+            done = 1;
+        }
+        tries = tries + 1;
+    }
+    if (done == 0) {
+        apple_x = paw_clamp(cloud_cx(), 0, 31);
+        apple_y = paw_clamp(cloud_cy(), 0, 23);
+    }
+    apple_sun_ms = 0;
 }
 
 fn init() -> void {
@@ -37,10 +62,30 @@ fn init() -> void {
     score_val = 0;
     alive = 1;
     started = 1;
+    sway = 0;
+    rng_seed(warsaw_today() + timer_ms());
+    cloud_init(warsaw_today());
     set_seg(0, 16, 12);
     set_seg(1, 15, 12);
     set_seg(2, 14, 12);
     place_apple();
+    head_shade = cloud_shade(head_x, head_y);
+    last_frame_ms = timer_ms();
+}
+
+// Sway rules from the swarm spec: turn +8, second turn within
+// 1.2 s +18 instead, apple +14, straight -6/s, straight in shade
+// -10/s, at 100 sway resets to 40 with an error beep.
+fn sway_turn() -> void {
+    let now: int = timer_ms();
+    if (now - last_turn_ms < 1200) { sway = sway + 18; }
+    else { sway = sway + 8; }
+    last_turn_ms = now;
+    if (sway >= 100) {
+        sway = 40;
+        beep_event(6);
+        say("sway! sata andagi dropped");
+    }
 }
 
 fn step() -> void {
@@ -49,6 +94,7 @@ fn step() -> void {
     head_y = head_y + dir_y;
     if (head_x < 0 || head_x >= 32 || head_y < 0 || head_y >= 24) {
         alive = 0;
+        beep_event(9);
         return;
     }
     let i: int = length - 1;
@@ -59,11 +105,22 @@ fn step() -> void {
     set_seg(0, head_x, head_y);
     i = 1;
     while (i < length) {
-        if (seg_x(i) == head_x && seg_y(i) == head_y) { alive = 0; }
+        if (seg_x(i) == head_x && seg_y(i) == head_y) {
+            alive = 0;
+            beep_event(9);
+        }
         i = i + 1;
     }
+    let shade: int = cloud_shade(head_x, head_y);
+    if (shade == 1 && head_shade == 0) { beep_event(3); }
+    if (shade == 0 && head_shade == 1) { beep_event(4); }
+    head_shade = shade;
     if (head_x == apple_x && head_y == apple_y) {
         score_val = score_val + 1;
+        sway = sway + 14;
+        if (sway >= 100) { sway = 40; beep_event(6); }
+        beep_event(2);
+        burst(apple_x * 20 + 10, apple_y * 20 + 10, pal16(14), 18);
         if (length < 200) {
             set_seg(length, seg_x(length - 1), seg_y(length - 1));
             length = length + 1;
@@ -72,38 +129,76 @@ fn step() -> void {
     }
 }
 
-fn cell(gx: int, gy: int, color: int) -> void {
-    let yy: int = 0;
-    while (yy < 18) {
-        let xx: int = 0;
-        while (xx < 18) {
-            fb_pixel(gx * 20 + 1 + xx, gy * 20 + 1 + yy, color);
-            xx = xx + 1;
+fn draw(tick: int) -> void {
+    fb_clear(pal16(0));
+    // Cloud shade patch, then a 24-segment phase bar on top.
+    let gy: int = 0;
+    while (gy < 24) {
+        let gx: int = 0;
+        while (gx < 32) {
+            if (cloud_shade(gx, gy) == 1) {
+                draw_cell(gx, gy, pal16(1));
+            }
+            gx = gx + 1;
         }
-        yy = yy + 1;
+        gy = gy + 1;
     }
-}
-
-fn draw() -> void {
-    fb_clear(0);
-    cell(apple_x, apple_y, 16711680);
-    let i: int = 0;
-    while (i < length) {
-        if (i == 0) { cell(seg_x(i), seg_y(i), 16776960); }
-        else { cell(seg_x(i), seg_y(i), 65280); }
-        i = i + 1;
+    let seg: int = 0;
+    while (seg < 24) {
+        let c: int = pal16(8);
+        if (seg <= cloud_phase()) { c = pal16(11); }
+        draw_rect(8 + seg * 26, 2, 22, 5, c);
+        seg = seg + 1;
     }
-    if (alive == 0) { cell(head_x, head_y, 16777215); }
+    // Sun ring around the apple fills in the sun, drains in shade.
+    let ring_r: int = 6 + apple_sun_ms * 10 / 4000;
+    draw_ring(apple_x * 20 + 10, apple_y * 20 + 10, ring_r, pal16(14));
+    let apple_c: int = pal16(12);
+    if (pulse(tick, 40) > 170) { apple_c = pal16(14); }
+    draw_cell(apple_x, apple_y, apple_c);
+    let i: int = length - 1;
+    while (i >= 0) {
+        if (i == 0) { draw_cell(seg_x(i), seg_y(i), pal16(14)); }
+        else {
+            if (i % 2 == 0) { draw_cell(seg_x(i), seg_y(i), pal16(10)); }
+            else { draw_cell(seg_x(i), seg_y(i), pal16(2)); }
+        }
+        i = i - 1;
+    }
+    if (alive == 0) { draw_cell(head_x, head_y, pal16(15)); }
+    // Sway bar, bottom left; red when sway is 70 or more.
+    let sway_c: int = pal16(11);
+    if (sway >= 70) { sway_c = pal16(12); }
+    draw_rect(8, 468, sway * 2, 6, sway_c);
+    particles_draw();
 }
 
 fn frame(tick: int, key: int) -> int {
     if (started == 0) { init(); }
-    if (key == 1 && dir_y != 1) { dir_x = 0; dir_y = -1; }
-    if (key == 2 && dir_y != -1) { dir_x = 0; dir_y = 1; }
-    if (key == 3 && dir_x != 1) { dir_x = -1; dir_y = 0; }
-    if (key == 4 && dir_x != -1) { dir_x = 1; dir_y = 0; }
+    let now: int = timer_ms();
+    let dt: int = now - last_frame_ms;
+    last_frame_ms = now;
+    if (dt < 0 || dt > 250) { dt = 16; }
+    cloud_tick(dt);
+    // Sun ring: 4.0 s of sun removes the apple, 2.5 s of shade
+    // drains a full ring. No penalty, it respawns in the shade.
+    if (cloud_shade(apple_x, apple_y) == 1) {
+        apple_sun_ms = apple_sun_ms - dt * 4000 / 2500;
+        if (apple_sun_ms < 0) { apple_sun_ms = 0; }
+    } else {
+        apple_sun_ms = apple_sun_ms + dt;
+        if (apple_sun_ms >= 4000) { place_apple(); }
+    }
+    // Sway decay on straights, faster in the shade.
+    if (head_shade == 1) { sway = sway - dt * 10 / 1000; }
+    else { sway = sway - dt * 6 / 1000; }
+    if (sway < 0) { sway = 0; }
+    if (key == 1 && dir_y != 1) { dir_x = 0; dir_y = -1; sway_turn(); }
+    if (key == 2 && dir_y != -1) { dir_x = 0; dir_y = 1; sway_turn(); }
+    if (key == 3 && dir_x != 1) { dir_x = -1; dir_y = 0; sway_turn(); }
+    if (key == 4 && dir_x != -1) { dir_x = 1; dir_y = 0; sway_turn(); }
     if (tick % 8 == 0) { step(); }
-    draw();
+    draw(tick);
     return score_val;
 }
 
@@ -111,10 +206,13 @@ fn score() -> int { return score_val; }
 fn is_alive() -> int { return alive; }
 fn get_head_x() -> int { return head_x; }
 fn get_length() -> int { return length; }
+fn apple_in_shade() -> int { return cloud_shade(apple_x, apple_y); }
+fn cloud_phase_now() -> int { return cloud_phase(); }
+fn sway_val() -> int { return sway; }
 
 fn main() -> int {
     init();
-    say("Snake bundled, PawLang wasm");
-    draw();
+    say("Snake bundled, PawLang wasm, cloud shade on");
+    draw(0);
     return score_val;
 }

@@ -1,0 +1,648 @@
+// stdlib.paw - PawLang scene stdlib for the wasm backend.
+// Include it from a game:  include "../wasm/stdlib.paw";
+// Everything here is PawLang compiled to WebAssembly; the JS host
+// only provides fb_pixel/fb_clear/beep/timers/keys/print.
+// Memory map: 1024.. string literals, 4096..24575 game data,
+// 24576..25343 particles, 32768..42367 DolDoc grid.
+// Design: docs/PRETTY-PAWLANG.md.
+
+// ---------- 16 colors (TempleOS palette, closed set) ----------
+// Index wraps modulo 16, same as the interpreter resolve_color.
+// TempleOS Paw draws only with pal16, so exactly-16-colors is a
+// testable guarantee. Pawverse may also use mix_color freely.
+fn pal16(idx: int) -> int {
+    let n: int = ((idx % 16) + 16) % 16;
+    if (n == 0) { return 0; }          // #000000 black
+    if (n == 1) { return 170; }        // #0000AA blue
+    if (n == 2) { return 43520; }      // #00AA00 green
+    if (n == 3) { return 43690; }      // #00AAAA cyan
+    if (n == 4) { return 11141120; }   // #AA0000 red
+    if (n == 5) { return 11141290; }   // #AA00AA magenta
+    if (n == 6) { return 11162880; }   // #AA5500 brown
+    if (n == 7) { return 11184810; }   // #AAAAAA light gray
+    if (n == 8) { return 5592405; }    // #555555 dark gray
+    if (n == 9) { return 5592575; }    // #5555FF bright blue
+    if (n == 10) { return 5635925; }   // #55FF55 bright green
+    if (n == 11) { return 5636095; }   // #55FFFF bright cyan
+    if (n == 12) { return 16733525; }  // #FF5555 bright red
+    if (n == 13) { return 16733695; }  // #FF55FF bright magenta
+    if (n == 14) { return 16777045; }  // #FFFF55 yellow
+    return 16777215;                   // #FFFFFF white
+}
+
+// ---------- color mixing, tween, pulse ----------
+fn paw_clamp(v: int, lo: int, hi: int) -> int {
+    if (v < lo) { return lo; }
+    if (v > hi) { return hi; }
+    return v;
+}
+fn paw_abs(v: int) -> int {
+    if (v < 0) { return 0 - v; }
+    return v;
+}
+// Linear RGB mix, t/dur from 0 to 1.
+fn mix_color(c1: int, c2: int, t: int, dur: int) -> int {
+    if (dur <= 0) { return c2; }
+    let tt: int = paw_clamp(t, 0, dur);
+    let r: int = ((c1 >> 16) & 255) +
+        (((c2 >> 16) & 255) - ((c1 >> 16) & 255)) * tt / dur;
+    let g: int = ((c1 >> 8) & 255) +
+        (((c2 >> 8) & 255) - ((c1 >> 8) & 255)) * tt / dur;
+    let b: int = (c1 & 255) + ((c2 & 255) - (c1 & 255)) * tt / dur;
+    return (r << 16) | (g << 8) | b;
+}
+// Ease-out cubic interpolation from a to b over dur ticks.
+fn tween(a: int, b: int, t: int, dur: int) -> int {
+    if (dur <= 0) { return b; }
+    let p: int = paw_clamp(t, 0, dur) * 256 / dur;
+    let q: int = 256 - p;
+    let e: int = 256 - q * q * q / 65536;
+    return a + (b - a) * e / 256;
+}
+// Triangle wave 0..255, for breathing and glowing things.
+fn pulse(tick: int, period: int) -> int {
+    if (period <= 0) { return 0; }
+    let ph: int = ((tick % period) + period) % period;
+    if (ph * 2 < period) { return ph * 510 / period; }
+    return (period - ph) * 510 / period;
+}
+
+// ---------- shapes (framebuffer pixels) ----------
+fn draw_rect(x: int, y: int, w: int, h: int, color: int) -> void {
+    let yy: int = 0;
+    while (yy < h) {
+        let xx: int = 0;
+        while (xx < w) {
+            fb_pixel(x + xx, y + yy, color);
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}
+// One 32x24-grid cell: 18x18 inset inside its 20px square.
+fn draw_cell(gx: int, gy: int, color: int) -> void {
+    draw_rect(gx * 20 + 1, gy * 20 + 1, 18, 18, color);
+}
+fn draw_disc(cx: int, cy: int, r: int, color: int) -> void {
+    let dy: int = 0 - r;
+    while (dy <= r) {
+        let dx: int = 0 - r;
+        while (dx <= r) {
+            if (dx * dx + dy * dy <= r * r) {
+                fb_pixel(cx + dx, cy + dy, color);
+            }
+            dx = dx + 1;
+        }
+        dy = dy + 1;
+    }
+}
+fn draw_ring(cx: int, cy: int, r: int, color: int) -> void {
+    let dy: int = 0 - r - 1;
+    while (dy <= r + 1) {
+        let dx: int = 0 - r - 1;
+        while (dx <= r + 1) {
+            if (paw_abs(dx * dx + dy * dy - r * r) <= r) {
+                fb_pixel(cx + dx, cy + dy, color);
+            }
+            dx = dx + 1;
+        }
+        dy = dy + 1;
+    }
+}
+fn draw_gradient(x: int, y: int, w: int, h: int,
+                 top: int, bottom: int) -> void {
+    let yy: int = 0;
+    while (yy < h) {
+        draw_rect(x, y + yy, w, 1, mix_color(top, bottom, yy, h));
+        yy = yy + 1;
+    }
+}
+
+// ---------- seeded RNG (xorshift32) and oracle ----------
+// Same algorithm as the interpreter oracle: seed xor 0x9e3779b9
+// (written signed, it does not fit a positive i32), then
+// x ^= x << 13; x ^= x >>> 17; x ^= x << 5.
+let rng_state: int = 67;
+fn xorshift32(x: int) -> int {
+    let v: int = x;
+    if (v == 0) { v = 0 - 1640531527; }
+    v = v ^ (v << 13);
+    v = v ^ shr_u(v, 17);
+    v = v ^ (v << 5);
+    return v;
+}
+fn rng_seed(seed: int) -> void {
+    rng_state = xorshift32(seed ^ (0 - 1640531527));
+}
+fn rng_next() -> int {
+    rng_state = xorshift32(rng_state);
+    return rng_state;
+}
+fn rng_below(n: int) -> int {
+    if (n <= 0) { return 0; }
+    return rem_u(rng_next(), n);
+}
+// Oracle sentence index 0..17, parity with the interpreter:
+// godword_pick(seed_date, counter) picks SENTENCES[x % 18].
+fn oracle_pick(seed_date: int, counter: int) -> int {
+    let x: int = (seed_date + counter) ^ (0 - 1640531527);
+    x = xorshift32(x);
+    return rem_u(x, 18);
+}
+
+// ---------- Warsaw date from the host clock ----------
+// CET/CEST by the EU rule (last Sunday of March / October, 01:00
+// UTC) and civil-from-days, all in PawLang. timer_now_s is epoch
+// seconds from the host; everything else is computed here.
+fn civil_yyyymmdd(days: int) -> int {
+    let z: int = days + 719468;
+    let era: int = z / 146097;
+    let doe: int = z - era * 146097;
+    let yoe: int = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y: int = yoe + era * 400;
+    let doy: int = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp: int = (5 * doy + 2) / 153;
+    let d: int = doy - (153 * mp + 2) / 5 + 1;
+    let m: int = mp + 3;
+    if (mp >= 10) { m = mp - 9; }
+    if (m <= 2) { y = y + 1; }
+    return y * 10000 + m * 100 + d;
+}
+fn days_from_civil(y0: int, m: int, d: int) -> int {
+    let y: int = y0;
+    if (m <= 2) { y = y - 1; }
+    let era: int = y / 400;
+    let yoe: int = y - era * 400;
+    let mp: int = m - 3;
+    if (m <= 2) { mp = m + 9; }
+    let doy: int = (153 * mp + 2) / 5 + d - 1;
+    let doe: int = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+fn last_sunday_day(year: int, month: int) -> int {
+    let last_day: int = days_from_civil(year, month + 1, 1) - 1;
+    let dow: int = ((last_day % 7) + 11) % 7;
+    return last_day - dow;
+}
+fn warsaw_yyyymmdd_at(epoch_s: int) -> int {
+    let year: int = civil_yyyymmdd(epoch_s / 86400) / 10000;
+    let dst_start: int = last_sunday_day(year, 3) * 86400 + 3600;
+    let dst_end: int = last_sunday_day(year, 10) * 86400 + 3600;
+    let offset: int = 3600;
+    if (epoch_s >= dst_start && epoch_s < dst_end) { offset = 7200; }
+    return civil_yyyymmdd((epoch_s + offset) / 86400);
+}
+fn warsaw_today() -> int {
+    return warsaw_yyyymmdd_at(timer_now_s());
+}
+
+// ---------- beeps: event table, throttle, mute ----------
+// Events: 1 boot, 2 apple/eat, 3 cloud enter, 4 cloud leave,
+// 5 oracle, 6 error, 7 move, 8 select, 9 death. Frequencies and
+// durations from the swarm beep table. Same event at most once per
+// 90 ms (error 500 ms); muted means silence; the host only plays.
+let beep_muted: int = 0;
+let beep_last_ev: int = 0;
+let beep_last_ms: int = -100000;
+fn beep_set_mute(m: int) -> void { beep_muted = m; }
+fn beep_is_muted() -> int { return beep_muted; }
+fn beep_event(ev: int) -> void {
+    if (beep_muted != 0) { return; }
+    let freq: int = 0;
+    let ms: int = 0;
+    if (ev == 1) { freq = 523; ms = 120; }
+    if (ev == 2) { freq = 1319; ms = 60; }
+    if (ev == 3) { freq = 392; ms = 180; }
+    if (ev == 4) { freq = 330; ms = 140; }
+    if (ev == 5) { freq = 784; ms = 220; }
+    if (ev == 6) { freq = 262; ms = 80; }
+    if (ev == 7) { freq = 660; ms = 40; }
+    if (ev == 8) { freq = 880; ms = 70; }
+    if (ev == 9) { freq = 196; ms = 300; }
+    if (freq == 0) { return; }
+    let gap: int = 90;
+    if (ev == 6) { gap = 500; }
+    let now: int = timer_ms();
+    if (ev == beep_last_ev && now - beep_last_ms < gap) { return; }
+    beep_last_ev = ev;
+    beep_last_ms = now;
+    beep(freq, ms);
+}
+
+// ---------- particles ----------
+// 32 slots at 24576, 6 i32 each: x16, y16, vx, vy, life, color.
+// Positions and velocities are fixed point x16 pixels per frame.
+fn burst(x: int, y: int, color: int, n: int) -> void {
+    let made: int = 0;
+    let i: int = 0;
+    while (i < 32 && made < n) {
+        let base: int = 24576 + i * 24;
+        if (peek(base + 16) <= 0) {
+            poke(base, x * 16);
+            poke(base + 4, y * 16);
+            poke(base + 8, rng_below(97) - 48);
+            poke(base + 12, 0 - rng_below(64) - 16);
+            poke(base + 16, 24 + rng_below(24));
+            poke(base + 20, color);
+            made = made + 1;
+        }
+        i = i + 1;
+    }
+}
+fn particles_alive() -> int {
+    let n: int = 0;
+    let i: int = 0;
+    while (i < 32) {
+        if (peek(24576 + i * 24 + 16) > 0) { n = n + 1; }
+        i = i + 1;
+    }
+    return n;
+}
+fn particles_draw() -> void {
+    let i: int = 0;
+    while (i < 32) {
+        let base: int = 24576 + i * 24;
+        let life: int = peek(base + 16);
+        if (life > 0) {
+            let x: int = peek(base) / 16;
+            let y: int = peek(base + 4) / 16;
+            let size: int = 2 + life / 12;
+            draw_rect(x, y, size, size, peek(base + 20));
+            poke(base, peek(base) + peek(base + 8));
+            poke(base + 4, peek(base + 4) + peek(base + 12));
+            poke(base + 12, peek(base + 12) + 3);
+            poke(base + 16, life - 1);
+        }
+        i = i + 1;
+    }
+}
+
+// ---------- cloud timer ----------
+// A drifting ellipse shadow on the 32x24 field, 24 s cycle.
+// Center crosses the field left to right, vertical drift is a
+// triangle wave. dt is clamped so a hidden tab does not teleport
+// the cloud. Games spawn apples in the shade and beep on
+// enter/leave; sway and sun-ring numbers live in the game.
+let cloud_t_ms: int = 0;
+fn cloud_init(seed: int) -> void {
+    cloud_t_ms = ((seed % 24000) + 24000) % 24000;
+}
+fn cloud_set_ms(t: int) -> void {
+    cloud_t_ms = ((t % 24000) + 24000) % 24000;
+}
+fn cloud_tick(dt_ms: int) -> void {
+    let dt: int = paw_clamp(dt_ms, 0, 250);
+    cloud_t_ms = (cloud_t_ms + dt) % 24000;
+}
+fn cloud_phase() -> int {
+    return cloud_t_ms * 24 / 24000;
+}
+fn cloud_cx() -> int {
+    return 0 - 6 + cloud_t_ms * 44 / 24000;
+}
+fn cloud_cy() -> int {
+    return 8 + pulse(cloud_t_ms, 12000) * 8 / 255;
+}
+fn cloud_shade(x: int, y: int) -> int {
+    let dx: int = x - cloud_cx();
+    let dy: int = y - cloud_cy();
+    if (dx * dx * 25 + dy * dy * 64 <= 1600) { return 1; }
+    return 0;
+}
+fn cloud_name_say() -> void {
+    let q: int = cloud_phase() / 6;
+    if (q == 0) { say("cumulus paw"); }
+    if (q == 1) { say("stratus blanket"); }
+    if (q == 2) { say("nimbus snack"); }
+    if (q == 3) { say("cirrus whisker"); }
+}
+
+// ---------- DolDoc: inline colors on an 80x30 grid ----------
+// Grid at 32768, one i32 per cell: ch | fg<<8 | bg<<16 | flags<<24
+// (flag 1 = underline). Commands: {fg:N} {/fg} {bg:N} {/bg}
+// {link:text} {btn:text} {hr} {center} {h1} {/h1} {page}.
+// Unknown commands render as literal text, bad colors clamp to 7
+// with a warning count, nesting depth max 3. The document always
+// displays; warnings are for the console, not the player.
+let dd_warnings: int = 0;
+let dd_pages: int = 1;
+fn dd_cell_addr(x: int, y: int) -> int {
+    return 32768 + (y * 80 + x) * 4;
+}
+fn dd_clear(fg: int, bg: int) -> void {
+    let y: int = 0;
+    while (y < 30) {
+        let x: int = 0;
+        while (x < 80) {
+            poke(dd_cell_addr(x, y), 32 | (fg << 8) | (bg << 16));
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+fn dd_put(x: int, y: int, ch: int, fg: int, bg: int,
+          flags: int) -> void {
+    if (x < 0 || x >= 80 || y < 0 || y >= 30) { return; }
+    poke(dd_cell_addr(x, y),
+         ch | (fg << 8) | (bg << 16) | (flags << 24));
+}
+fn dd_cell_ch(x: int, y: int) -> int {
+    return peek(dd_cell_addr(x, y)) & 255;
+}
+fn dd_cell_fg(x: int, y: int) -> int {
+    return (peek(dd_cell_addr(x, y)) >> 8) & 255;
+}
+fn dd_cell_bg(x: int, y: int) -> int {
+    return (peek(dd_cell_addr(x, y)) >> 16) & 255;
+}
+fn dd_cell_flags(x: int, y: int) -> int {
+    return (peek(dd_cell_addr(x, y)) >> 24) & 255;
+}
+fn dd_warn_count() -> int { return dd_warnings; }
+fn dd_page_count() -> int { return dd_pages; }
+
+// Compare document bytes [ptr, ptr+len) with a literal.
+fn dd_cmd_is(ptr: int, len: int, lit_ptr: int, lit_len: int) -> int {
+    if (len != lit_len) { return 0; }
+    let i: int = 0;
+    while (i < len) {
+        if (peek8(ptr + i) != peek8(lit_ptr + i)) { return 0; }
+        i = i + 1;
+    }
+    return 1;
+}
+
+// Parser state lives in globals so helper functions stay small.
+let dd_x: int = 0;
+let dd_y: int = 0;
+let dd_fg: int = 7;
+let dd_bg: int = 0;
+let dd_flags: int = 0;
+let dd_center: int = 0;
+let dd_depth: int = 0;
+// Saved fg/bg stack at 43000: 3 levels of (fg, bg, flags).
+fn dd_push_state() -> void {
+    if (dd_depth >= 3) { dd_warnings = dd_warnings + 1; return; }
+    poke(43000 + dd_depth * 12, dd_fg);
+    poke(43004 + dd_depth * 12, dd_bg);
+    poke(43008 + dd_depth * 12, dd_flags);
+    dd_depth = dd_depth + 1;
+}
+fn dd_pop_state() -> void {
+    if (dd_depth <= 0) { dd_warnings = dd_warnings + 1; return; }
+    dd_depth = dd_depth - 1;
+    dd_fg = peek(43000 + dd_depth * 12);
+    dd_bg = peek(43004 + dd_depth * 12);
+    dd_flags = peek(43008 + dd_depth * 12);
+}
+fn dd_newline() -> void {
+    if (dd_center != 0 && dd_x < 80) {
+        let shift: int = (80 - dd_x) / 2;
+        let x: int = 79;
+        while (x >= 0) {
+            if (x - shift >= 0) {
+                poke(dd_cell_addr(x, dd_y),
+                     peek(dd_cell_addr(x - shift, dd_y)));
+            } else {
+                poke(dd_cell_addr(x, dd_y),
+                     32 | (dd_fg << 8) | (dd_bg << 16));
+            }
+            x = x - 1;
+        }
+        dd_center = 0;
+    }
+    dd_x = 0;
+    dd_y = dd_y + 1;
+    if (dd_y >= 30) { dd_y = 29; }
+}
+fn dd_emit(ch: int) -> void {
+    if (ch == 10) { dd_newline(); return; }
+    if (dd_x >= 80) { dd_newline(); }
+    dd_put(dd_x, dd_y, ch, dd_fg, dd_bg, dd_flags);
+    dd_x = dd_x + 1;
+}
+fn dd_emit_span(ptr: int, len: int) -> void {
+    let i: int = 0;
+    while (i < len) {
+        dd_emit(peek8(ptr + i));
+        i = i + 1;
+    }
+}
+// Parse a color number after "fg:" / "bg:"; bad range clamps to 7.
+fn dd_color_arg(ptr: int, len: int) -> int {
+    let v: int = 0;
+    let i: int = 3;
+    let any: int = 0;
+    while (i < len) {
+        let c: int = peek8(ptr + i);
+        if (c >= 48 && c <= 57) {
+            v = v * 10 + c - 48;
+            any = 1;
+        } else {
+            dd_warnings = dd_warnings + 1;
+            return 7;
+        }
+        i = i + 1;
+    }
+    if (any == 0 || v > 15) {
+        dd_warnings = dd_warnings + 1;
+        return 7;
+    }
+    return v;
+}
+fn dd_command(ptr: int, len: int) -> void {
+    if (len >= 3 && peek8(ptr) == 102 && peek8(ptr + 1) == 103 &&
+        peek8(ptr + 2) == 58) {
+        dd_push_state();
+        dd_fg = dd_color_arg(ptr, len);
+        return;
+    }
+    if (len >= 3 && peek8(ptr) == 98 && peek8(ptr + 1) == 103 &&
+        peek8(ptr + 2) == 58) {
+        dd_push_state();
+        dd_bg = dd_color_arg(ptr, len);
+        return;
+    }
+    if (dd_cmd_is(ptr, len, str_ptr("/fg"), len("/fg")) == 1 ||
+        dd_cmd_is(ptr, len, str_ptr("/bg"), len("/bg")) == 1 ||
+        dd_cmd_is(ptr, len, str_ptr("/h1"), len("/h1")) == 1) {
+        dd_pop_state();
+        return;
+    }
+    if (dd_cmd_is(ptr, len, str_ptr("hr"), len("hr")) == 1) {
+        if (dd_x > 0) { dd_newline(); }
+        let i: int = 0;
+        while (i < 80) { dd_emit(45); i = i + 1; }
+        dd_newline();
+        return;
+    }
+    if (dd_cmd_is(ptr, len, str_ptr("center"), len("center")) == 1) {
+        dd_center = 1;
+        return;
+    }
+    if (dd_cmd_is(ptr, len, str_ptr("h1"), len("h1")) == 1) {
+        dd_push_state();
+        dd_fg = 15;
+        dd_bg = 1;
+        return;
+    }
+    if (dd_cmd_is(ptr, len, str_ptr("page"), len("page")) == 1) {
+        dd_pages = dd_pages + 1;
+        dd_x = 0;
+        dd_y = 0;
+        return;
+    }
+    if (len > 5 && dd_cmd_is(ptr, 5, str_ptr("link:"), len("link:")) == 1) {
+        dd_push_state();
+        dd_fg = 9;
+        dd_flags = dd_flags | 1;
+        dd_emit_span(ptr + 5, len - 5);
+        dd_pop_state();
+        return;
+    }
+    if (len > 4 && dd_cmd_is(ptr, 4, str_ptr("btn:"), len("btn:")) == 1) {
+        dd_push_state();
+        dd_fg = 14;
+        dd_bg = 1;
+        dd_emit(91);
+        dd_emit_span(ptr + 4, len - 4);
+        dd_emit(93);
+        dd_pop_state();
+        return;
+    }
+    // Unknown command: show it as literal text, never crash.
+    dd_warnings = dd_warnings + 1;
+    dd_emit(123);
+    dd_emit_span(ptr, len);
+    dd_emit(125);
+}
+fn dd_parse(ptr: int, len: int) -> void {
+    dd_warnings = 0;
+    dd_pages = 1;
+    dd_x = 0;
+    dd_y = 0;
+    dd_fg = 7;
+    dd_bg = 0;
+    dd_flags = 0;
+    dd_center = 0;
+    dd_depth = 0;
+    dd_clear(7, 0);
+    let i: int = 0;
+    while (i < len) {
+        let c: int = peek8(ptr + i);
+        if (c == 123) {
+            let j: int = i + 1;
+            while (j < len && peek8(ptr + j) != 125) { j = j + 1; }
+            if (j < len) {
+                dd_command(ptr + i + 1, j - i - 1);
+                i = j + 1;
+            } else {
+                dd_emit(c);
+                i = i + 1;
+            }
+        } else {
+            dd_emit(c);
+            i = i + 1;
+        }
+    }
+    if (dd_center != 0) { dd_newline(); }
+}
+
+// Hand-drawn 3x5 font, rows packed r0*4096+r1*512+r2*64+r3*8+r4,
+// each row 3 bits. Lowercase folds to uppercase; unknown is '?'.
+fn glyph_mask(ch0: int) -> int {
+    let ch: int = ch0;
+    if (ch >= 97 && ch <= 122) { ch = ch - 32; }
+    if (ch == 32) { return 0; }
+    if (ch == 65) { return 2*4096 + 5*512 + 7*64 + 5*8 + 5; } // A
+    if (ch == 66) { return 6*4096 + 5*512 + 6*64 + 5*8 + 6; } // B
+    if (ch == 67) { return 3*4096 + 4*512 + 4*64 + 4*8 + 3; } // C
+    if (ch == 68) { return 6*4096 + 5*512 + 5*64 + 5*8 + 6; } // D
+    if (ch == 69) { return 7*4096 + 4*512 + 6*64 + 4*8 + 7; } // E
+    if (ch == 70) { return 7*4096 + 4*512 + 6*64 + 4*8 + 4; } // F
+    if (ch == 71) { return 3*4096 + 4*512 + 5*64 + 5*8 + 3; } // G
+    if (ch == 72) { return 5*4096 + 5*512 + 7*64 + 5*8 + 5; } // H
+    if (ch == 73) { return 7*4096 + 2*512 + 2*64 + 2*8 + 7; } // I
+    if (ch == 74) { return 1*4096 + 1*512 + 1*64 + 5*8 + 2; } // J
+    if (ch == 75) { return 5*4096 + 5*512 + 6*64 + 5*8 + 5; } // K
+    if (ch == 76) { return 4*4096 + 4*512 + 4*64 + 4*8 + 7; } // L
+    if (ch == 77) { return 5*4096 + 7*512 + 5*64 + 5*8 + 5; } // M
+    if (ch == 78) { return 5*4096 + 7*512 + 7*64 + 7*8 + 5; } // N
+    if (ch == 79) { return 2*4096 + 5*512 + 5*64 + 5*8 + 2; } // O
+    if (ch == 80) { return 6*4096 + 5*512 + 6*64 + 4*8 + 4; } // P
+    if (ch == 81) { return 2*4096 + 5*512 + 5*64 + 6*8 + 3; } // Q
+    if (ch == 82) { return 6*4096 + 5*512 + 6*64 + 5*8 + 5; } // R
+    if (ch == 83) { return 3*4096 + 4*512 + 2*64 + 1*8 + 6; } // S
+    if (ch == 84) { return 7*4096 + 2*512 + 2*64 + 2*8 + 2; } // T
+    if (ch == 85) { return 5*4096 + 5*512 + 5*64 + 5*8 + 7; } // U
+    if (ch == 86) { return 5*4096 + 5*512 + 5*64 + 5*8 + 2; } // V
+    if (ch == 87) { return 5*4096 + 5*512 + 5*64 + 7*8 + 5; } // W
+    if (ch == 88) { return 5*4096 + 5*512 + 2*64 + 5*8 + 5; } // X
+    if (ch == 89) { return 5*4096 + 5*512 + 2*64 + 2*8 + 2; } // Y
+    if (ch == 90) { return 7*4096 + 1*512 + 2*64 + 4*8 + 7; } // Z
+    if (ch == 48) { return 7*4096 + 5*512 + 5*64 + 5*8 + 7; } // 0
+    if (ch == 49) { return 2*4096 + 6*512 + 2*64 + 2*8 + 7; } // 1
+    if (ch == 50) { return 6*4096 + 1*512 + 2*64 + 4*8 + 7; } // 2
+    if (ch == 51) { return 6*4096 + 1*512 + 2*64 + 1*8 + 6; } // 3
+    if (ch == 52) { return 5*4096 + 5*512 + 7*64 + 1*8 + 1; } // 4
+    if (ch == 53) { return 7*4096 + 4*512 + 6*64 + 1*8 + 6; } // 5
+    if (ch == 54) { return 3*4096 + 4*512 + 6*64 + 5*8 + 2; } // 6
+    if (ch == 55) { return 7*4096 + 1*512 + 2*64 + 2*8 + 2; } // 7
+    if (ch == 56) { return 2*4096 + 5*512 + 2*64 + 5*8 + 2; } // 8
+    if (ch == 57) { return 2*4096 + 5*512 + 3*64 + 1*8 + 6; } // 9
+    if (ch == 46) { return 0*4096 + 0*512 + 0*64 + 0*8 + 2; } // .
+    if (ch == 44) { return 0*4096 + 0*512 + 0*64 + 2*8 + 4; } // ,
+    if (ch == 58) { return 0*4096 + 2*512 + 0*64 + 2*8 + 0; } // :
+    if (ch == 59) { return 0*4096 + 2*512 + 0*64 + 2*8 + 4; } // ;
+    if (ch == 33) { return 2*4096 + 2*512 + 2*64 + 0*8 + 2; } // !
+    if (ch == 63) { return 6*4096 + 1*512 + 2*64 + 0*8 + 2; } // ?
+    if (ch == 39) { return 2*4096 + 2*512 + 0*64 + 0*8 + 0; } // '
+    if (ch == 45) { return 0*4096 + 0*512 + 7*64 + 0*8 + 0; } // -
+    if (ch == 47) { return 1*4096 + 1*512 + 2*64 + 4*8 + 4; } // /
+    if (ch == 40) { return 1*4096 + 2*512 + 2*64 + 2*8 + 1; } // (
+    if (ch == 41) { return 4*4096 + 2*512 + 2*64 + 2*8 + 4; } // )
+    if (ch == 91) { return 3*4096 + 2*512 + 2*64 + 2*8 + 3; } // [
+    if (ch == 93) { return 6*4096 + 2*512 + 2*64 + 2*8 + 6; } // ]
+    if (ch == 60) { return 1*4096 + 2*512 + 4*64 + 2*8 + 1; } // <
+    if (ch == 62) { return 4*4096 + 2*512 + 1*64 + 2*8 + 4; } // >
+    if (ch == 43) { return 0*4096 + 2*512 + 7*64 + 2*8 + 0; } // +
+    if (ch == 42) { return 5*4096 + 2*512 + 5*64 + 0*8 + 0; } // *
+    if (ch == 61) { return 0*4096 + 7*512 + 0*64 + 7*8 + 0; } // =
+    if (ch == 95) { return 0*4096 + 0*512 + 0*64 + 0*8 + 7; } // _
+    if (ch == 34) { return 5*4096 + 5*512 + 0*64 + 0*8 + 0; } // "
+    if (ch == 35) { return 5*4096 + 7*512 + 5*64 + 7*8 + 5; } // #
+    if (ch == 37) { return 5*4096 + 1*512 + 2*64 + 4*8 + 5; } // %
+    return 6*4096 + 1*512 + 2*64 + 0*8 + 2; // unknown -> ?
+}
+// Render the grid: 80x30 cells of 8x16 px on the 640x480 screen,
+// glyph 3x5 scaled x2, underline flag draws a bottom rule.
+fn dd_render() -> void {
+    let y: int = 0;
+    while (y < 30) {
+        let x: int = 0;
+        while (x < 80) {
+            let fg: int = pal16(dd_cell_fg(x, y));
+            let bg: int = pal16(dd_cell_bg(x, y));
+            draw_rect(x * 8, y * 16, 8, 16, bg);
+            let mask: int = glyph_mask(dd_cell_ch(x, y));
+            let row: int = 0;
+            while (row < 5) {
+                let bits: int = (mask >> (12 - row * 3)) & 7;
+                let col: int = 0;
+                while (col < 3) {
+                    if ((bits >> (2 - col)) & 1) {
+                        draw_rect(x * 8 + 1 + col * 2,
+                                  y * 16 + 3 + row * 2, 2, 2, fg);
+                    }
+                    col = col + 1;
+                }
+                row = row + 1;
+            }
+            if ((dd_cell_flags(x, y) & 1) != 0) {
+                draw_rect(x * 8, y * 16 + 14, 8, 1, fg);
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}

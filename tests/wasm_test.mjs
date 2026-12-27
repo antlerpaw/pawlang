@@ -1,4 +1,8 @@
-// PawLang -> WAT -> wasm pilot tests. Run after wasm/build.sh.
+// PawLang -> WAT -> wasm tests. Run after wasm/build.sh.
+// Includes parity tests for the five gaps (beeps, 16 colors,
+// DolDoc colors, seeded oracle, cloud timer) against the
+// interpreter tables and the swarm specifications, using a fake
+// host that records beeps and controls the clock.
 import { readFileSync } from "node:fs";
 import assert from "node:assert";
 
@@ -9,11 +13,16 @@ function check(name, fn) {
   console.log("ok - " + name);
 }
 
+// Fixed fake clock: 2026-12-27 11:00 UTC = 12:00 Warsaw (CET).
+const FIXED_EPOCH_S = Date.UTC(2026, 11, 27, 11, 0, 0) / 1000;
+
 async function load(path, seed = 67) {
   const log = [];
   const pixels = new Map();
+  const beeps = [];
   let state = seed;
   let memory = null;
+  let nowMs = 0;
   const env = {
     print_i32: (v) => log.push(String(v)),
     print_str: (ptr, len) => {
@@ -21,17 +30,21 @@ async function load(path, seed = 67) {
       log.push(new TextDecoder().decode(bytes));
     },
     fb_pixel: (x, y, color) => pixels.set(x + "," + y, color),
-    fb_clear: () => pixels.clear(),
+    fb_clear: (color) => { pixels.clear(); pixels.set("clear", color); },
     key_poll: () => 0,
     rand_below: (n) => {
       state = (state * 1103515245 + 12345) % 2147483648;
       return state % n;
     },
+    beep: (freq, ms) => beeps.push([freq, ms]),
+    timer_now_s: () => FIXED_EPOCH_S,
+    timer_ms: () => nowMs,
   };
   const { instance } = await WebAssembly.instantiate(
     readFileSync(path), { env });
   memory = instance.exports.memory;
-  return { ex: instance.exports, log, pixels };
+  return { ex: instance.exports, log, pixels, beeps,
+           advanceMs: (ms) => { nowMs += ms; } };
 }
 
 const fib = await load("wasm/examples/fib.wasm");
@@ -42,42 +55,262 @@ check("fib print log", () =>
 check("fib exported recursion", () => assert.equal(fib.ex.fib(15), 610));
 check("sum_to while+&&", () => assert.equal(fib.ex.sum_to(100), 5050));
 
+// ---- gap probes (wasm/examples/gaps.paw + stdlib) ----
+const gaps = await load("wasm/examples/gaps.wasm");
+check("gaps main boots", () => assert.equal(gaps.ex.main(), 0));
+check("bitwise operators compile and compute", () =>
+  assert.equal(gaps.ex.bits_test(), 31));
+check("tween ease-out endpoints and midpoint", () => {
+  assert.equal(gaps.ex.tween_at(0), 0);
+  assert.equal(gaps.ex.tween_at(10), 100);
+  assert.ok(gaps.ex.tween_at(5) > 50, "ease-out is ahead at midpoint");
+});
+check("pulse triangle peaks mid-period", () => {
+  assert.equal(gaps.ex.pulse_at(0), 0);
+  assert.equal(gaps.ex.pulse_at(50), 255);
+  assert.ok(gaps.ex.pulse_at(25) > 100 && gaps.ex.pulse_at(25) < 160);
+});
+
+// Gap 2: exactly the interpreter 16-color palette, wrapping.
+const PALETTE = [0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000,
+  0xaa00aa, 0xaa5500, 0xaaaaaa, 0x555555, 0x5555ff, 0x55ff55,
+  0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff];
+check("pal16 is exactly the 16 TempleOS colors", () => {
+  for (let i = 0; i < 16; i++) assert.equal(gaps.ex.pal(i), PALETTE[i]);
+});
+check("pal16 wraps modulo 16 like resolve_color", () => {
+  assert.equal(gaps.ex.pal(16), PALETTE[0]);
+  assert.equal(gaps.ex.pal(-1), PALETTE[15]);
+  assert.equal(gaps.ex.pal(31), PALETTE[15]);
+});
+check("mix_color endpoints are exact", () => {
+  assert.equal(gaps.ex.mix_at(0), PALETTE[0]);
+  assert.equal(gaps.ex.mix_at(10), PALETTE[15]);
+});
+
+// Gap 1: beep event table, throttling, mute.
+check("beep events match the swarm table", () => {
+  gaps.beeps.length = 0;
+  for (const ev of [1, 2, 3, 4, 5, 6]) {
+    gaps.ex.beep_test(ev);
+    gaps.advanceMs(1000);
+  }
+  assert.deepEqual(gaps.beeps, [[523, 120], [1319, 60], [392, 180],
+    [330, 140], [784, 220], [262, 80]]);
+});
+check("beep throttle drops same event inside 90 ms", () => {
+  gaps.beeps.length = 0;
+  gaps.ex.beep_test(2);
+  gaps.advanceMs(50);
+  gaps.ex.beep_test(2);
+  gaps.advanceMs(100);
+  gaps.ex.beep_test(2);
+  assert.equal(gaps.beeps.length, 2);
+});
+check("beep mute silences everything", () => {
+  gaps.beeps.length = 0;
+  gaps.ex.mute_test(1);
+  gaps.advanceMs(1000);
+  gaps.ex.beep_test(1);
+  gaps.ex.mute_test(0);
+  gaps.advanceMs(1000);
+  gaps.ex.beep_test(1);
+  assert.deepEqual(gaps.beeps, [[523, 120]]);
+});
+
+// Gap 4: seeded oracle, parity with the interpreter algorithm
+// x = (seed + counter) ^ 0x9e3779b9; xorshift32; sentence x % 18.
+function oracleRef(seed, counter) {
+  let x = (seed + counter) ^ 0x9e3779b9;
+  if (x === 0) x = 0x9e3779b9;
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+  return (x >>> 0) % 18;
+}
+check("oracle_pick matches interpreter xorshift32 for 60 counters", () => {
+  for (let c = 0; c < 60; c++) {
+    assert.equal(gaps.ex.oracle_idx(20261227, c),
+                 oracleRef(20261227, c), "counter " + c);
+  }
+});
+check("oracle seed 0 does not lock the RNG", () => {
+  const picks = new Set();
+  for (let c = 0; c < 18; c++) picks.add(gaps.ex.oracle_idx(0, c));
+  assert.ok(picks.size > 4, "varied picks from seed 0: " + picks.size);
+});
+check("oracle speaks the exact sentence for the day", () => {
+  gaps.log.length = 0;
+  gaps.ex.oracle_speak(20261227, 0);
+  assert.equal(gaps.log[0],
+    "pieczątka na dziś: zrobiłeś dość, idź spać");
+});
+check("rng_below stays in range and is seeded", () => {
+  gaps.ex.seed_rng(67);
+  const a = [...Array(20)].map(() => gaps.ex.below_rng(32));
+  gaps.ex.seed_rng(67);
+  const b = [...Array(20)].map(() => gaps.ex.below_rng(32));
+  assert.deepEqual(a, b);
+  assert.ok(a.every((v) => v >= 0 && v < 32));
+});
+check("Warsaw date: CET, CEST and both DST switches", () => {
+  const at = (y, mo, d, h, mi) =>
+    gaps.ex.warsaw_at(Date.UTC(y, mo, d, h, mi) / 1000);
+  assert.equal(at(2026, 11, 26, 23, 30), 20261227); // 00:30 CET next day
+  assert.equal(at(2026, 11, 27, 11, 0), 20261227);
+  assert.equal(at(2026, 6, 1, 22, 30), 20260702);   // 00:30 CEST
+  assert.equal(at(2026, 2, 29, 0, 59), 20260329);   // 01:59 CET
+  assert.equal(at(2026, 2, 29, 1, 0), 20260329);    // 03:00 CEST
+  assert.equal(at(2026, 2, 28, 23, 30), 20260329);  // 00:30 CET Mar 29
+  assert.equal(at(2026, 9, 25, 0, 59), 20261025);   // 02:59 CEST
+  assert.equal(at(2026, 9, 25, 1, 0), 20261025);    // 02:00 CET
+  assert.equal(at(2026, 9, 24, 22, 30), 20261025);  // 00:30 CEST
+});
+
+// Gap 3: DolDoc inline colors on the 80x30 grid.
+gaps.ex.dd_load();
+check("doldoc fg/bg runs land in the right cells", () => {
+  assert.equal(gaps.ex.dd_fg_at(0, 0), 11);  // {fg:11}HI
+  assert.equal(gaps.ex.dd_ch_at(0, 0), 72);  // H
+  assert.equal(gaps.ex.dd_fg_at(3, 0), 15);  // {bg:1}{fg:15}PAW
+  assert.equal(gaps.ex.dd_bg_at(3, 0), 1);
+  assert.equal(gaps.ex.dd_fg_at(2, 0), 7);   // space after {/fg}
+});
+check("doldoc hr, link underline, bad color and unknown command", () => {
+  assert.equal(gaps.ex.dd_ch_at(0, 1), 45);  // hr row of '-'
+  assert.equal(gaps.ex.dd_ch_at(79, 1), 45);
+  assert.equal(gaps.ex.dd_fg_at(0, 2), 9);   // {link:GO} is color 9
+  assert.equal(gaps.ex.dd_flags_at(0, 2) & 1, 1); // plus underline
+  assert.equal(gaps.ex.dd_warn(), 2);        // {fg:99} and {bogus}
+});
+check("doldoc renders only palette colors", () => {
+  gaps.pixels.clear();
+  gaps.ex.dd_draw();
+  const colors = new Set(gaps.pixels.values());
+  for (const c of colors) assert.ok(PALETTE.includes(c), "color " + c);
+  assert.ok(colors.size >= 4, "several colors used: " + colors.size);
+});
+
+// Gap 5: cloud timer shade map, cycle wrap, dt independence.
+function shadeMap() {
+  let s = "";
+  for (let y = 0; y < 24; y++)
+    for (let x = 0; x < 32; x++) s += gaps.ex.shade_at(x, y);
+  return s;
+}
+check("cloud shade is an ellipse patch, not empty or full", () => {
+  gaps.ex.cloud_setup(20261227);
+  const map = shadeMap();
+  const shaded = [...map].filter((c) => c === "1").length;
+  assert.ok(shaded > 40 && shaded < 300, "shaded cells: " + shaded);
+  assert.equal(gaps.ex.phase_now(), 5);
+});
+check("cloud cycle wraps at 24 s and ignores dt slicing", () => {
+  gaps.ex.cloud_setup(20261227);
+  const before = shadeMap();
+  for (let i = 0; i < 240; i++) gaps.ex.cloud_advance(100);
+  assert.equal(shadeMap(), before, "same shade after full 24 s");
+  gaps.ex.cloud_setup(20261227);
+  for (let i = 0; i < 1500; i++) gaps.ex.cloud_advance(16);
+  assert.equal(shadeMap(), before, "16 ms steps equal 100 ms steps");
+  gaps.ex.cloud_setup(20261227);
+  gaps.ex.cloud_advance(100000); // hidden tab: clamped, no teleport
+  assert.notEqual(shadeMap(), "");
+  assert.ok(Math.abs(gaps.ex.phase_now() - 5) <= 1,
+    "phase barely moved after clamp: " + gaps.ex.phase_now());
+});
+check("cloud names rotate by phase quarter", () => {
+  gaps.log.length = 0;
+  gaps.ex.cloud_setup(0);
+  gaps.ex.cloud_speak();
+  assert.equal(gaps.log[0], "cumulus paw");
+});
+
+// Particles: burst lives, then dies out.
+check("particle burst spawns and expires", () => {
+  const alive = gaps.ex.burst_test();
+  assert.equal(alive, 18);
+  let left = alive;
+  for (let i = 0; i < 80 && left > 0; i++) left = gaps.ex.particles_frame();
+  assert.equal(left, 0);
+});
+
+// ---- TempleOS Paw on the stdlib ----
 const temple = await load("templeos-paw/wasm/templeos.wasm");
-check("templeos main boots", () => {
+check("templeos main boots with boot beep", () => {
   assert.equal(temple.ex.main(), 0);
   assert.ok(temple.log[0].includes("TempleOS Paw"));
+  assert.deepEqual(temple.beeps[0], [523, 120]);
   assert.ok(temple.pixels.size > 5000, "paw drawn: " + temple.pixels.size);
+});
+check("templeos menu uses exactly the 16 palette colors", () => {
+  temple.pixels.clear();
+  temple.ex.frame(30, 0);
+  const colors = new Set(temple.pixels.values());
+  for (const c of colors) assert.ok(PALETTE.includes(c), "color " + c);
+  assert.equal(colors.size, 16, "all 16 on the boot screen");
 });
 check("templeos frame selects snake with key 1", () =>
   assert.equal(temple.ex.frame(0, 49), 1));
 check("templeos frame selects puppygirl with key 2", () =>
   assert.equal(temple.ex.frame(12, 50), 2));
+check("templeos oracle key speaks seeded sentence and beeps", () => {
+  temple.log.length = 0;
+  temple.beeps.length = 0;
+  temple.advanceMs(1000);
+  temple.ex.frame(20, 51);
+  assert.equal(temple.log[0],
+    "pieczątka na dziś: zrobiłeś dość, idź spać");
+  assert.deepEqual(temple.beeps, [[784, 220]]);
+});
+check("templeos DolDoc page renders palette colors", () => {
+  temple.pixels.clear();
+  temple.ex.frame(21, 52);
+  const colors = new Set(temple.pixels.values());
+  for (const c of colors) assert.ok(PALETTE.includes(c), "color " + c);
+  assert.ok(colors.size >= 6, "doldoc colors: " + colors.size);
+  temple.ex.frame(22, 48); // back to menu
+});
 
 const snake = await load("templeos-paw/wasm/snake.wasm");
-check("snake init and step right", () => {
+check("snake init and step right, apple in cloud shade", () => {
   snake.ex.main();
   const x0 = snake.ex.get_head_x();
   snake.ex.frame(0, 0); // tick 0 steps
   assert.equal(snake.ex.get_head_x(), x0 + 1);
   assert.equal(snake.ex.is_alive(), 1);
+  assert.equal(snake.ex.apple_in_shade(), 1);
   assert.ok(snake.pixels.size > 500, "snake drawn");
 });
-check("snake turns up and dies on wall eventually", () => {
+check("snake draws only palette colors", () => {
+  snake.pixels.clear();
+  snake.ex.frame(4, 0);
+  for (const c of new Set(snake.pixels.values()))
+    assert.ok(PALETTE.includes(c), "color " + c);
+});
+check("snake turns up, sway builds, dies on wall eventually", () => {
+  snake.advanceMs(100);
   snake.ex.frame(8, 1);
+  assert.ok(snake.ex.sway_val() >= 8, "sway after turn");
   for (let t = 16; t < 400 && snake.ex.is_alive(); t += 8) {
+    snake.advanceMs(128);
     snake.ex.frame(t, 0);
   }
   assert.equal(snake.ex.is_alive(), 0);
+  assert.ok(snake.beeps.some(([f]) => f === 196), "death beep");
 });
 
 const pup = await load("templeos-paw/wasm/puppygirl.wasm");
-check("puppygirl moves right, lives intact", () => {
+check("puppygirl moves right, lives intact, palette only", () => {
   pup.ex.main();
   const x0 = pup.ex.get_pup_x();
+  pup.pixels.clear();
   pup.ex.frame(1, 4);
   assert.equal(pup.ex.get_pup_x(), x0 + 1);
   assert.equal(pup.ex.get_lives(), 3);
   assert.ok(pup.pixels.size > 500, "puppygirl drawn");
+  for (const c of new Set(pup.pixels.values()))
+    assert.ok(PALETTE.includes(c), "color " + c);
 });
 
 console.log(`wasm tests: ${passed}/${passed} passed`);

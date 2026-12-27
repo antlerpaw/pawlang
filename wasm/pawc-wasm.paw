@@ -75,10 +75,11 @@ fn add_tok(kind: int, text: string, val: int) -> void {
 }
 fn is_two_char_op(s: string) -> bool {
     return s == "->" || s == "==" || s == "!=" || s == "<=" ||
-           s == ">=" || s == "&&" || s == "||";
+           s == ">=" || s == "&&" || s == "||" || s == "<<" ||
+           s == ">>";
 }
 fn is_sym_char(c: int) -> bool {
-    let syms: string = "(){}[];,=<>+-*/%!:";
+    let syms: string = "(){}[];,=<>+-*/%!:&|^~";
     let i: int = 0;
     while (i < len(syms)) {
         if (char_at(syms, i) == c) { return true; }
@@ -229,13 +230,20 @@ fn parse_type() -> int {
 }
 
 fn parse_expr() -> int { return parse_prec(1); }
+// Precedence, low to high: || && | ^ & ==/!= comparisons << >> + - * / %.
+// Bitwise operators exist in the language (interpreter oracle uses
+// them); the wasm backend now compiles them to i32.and/or/xor/shl/shr_s.
 fn op_prec(op: string) -> int {
     if (op == "||") { return 1; }
     if (op == "&&") { return 2; }
-    if (op == "==" || op == "!=") { return 3; }
-    if (op == "<" || op == "<=" || op == ">" || op == ">=") { return 4; }
-    if (op == "+" || op == "-") { return 5; }
-    if (op == "*" || op == "/" || op == "%") { return 6; }
+    if (op == "|") { return 3; }
+    if (op == "^") { return 4; }
+    if (op == "&") { return 5; }
+    if (op == "==" || op == "!=") { return 6; }
+    if (op == "<" || op == "<=" || op == ">" || op == ">=") { return 7; }
+    if (op == "<<" || op == ">>") { return 8; }
+    if (op == "+" || op == "-") { return 9; }
+    if (op == "*" || op == "/" || op == "%") { return 10; }
     return 0;
 }
 fn parse_prec(min_prec: int) -> int {
@@ -260,7 +268,7 @@ fn parse_prec(min_prec: int) -> int {
     return left;
 }
 fn parse_unary() -> int {
-    if (is_sym("-") || is_sym("!")) {
+    if (is_sym("-") || is_sym("!") || is_sym("~")) {
         let op: string = peek_text();
         tok_pos = tok_pos + 1;
         let nd: int = node_new(18);
@@ -459,9 +467,12 @@ fn parse_program() -> void {
 // PawLang -> WAT, assembled to .wasm by wasm/wat2wasm.mjs (original,
 // no LLVM, no Emscripten). Supported subset, honestly: int and bool
 // values (i32), locals, globals, if/else, while, recursion, calls,
-// string literals only as print/say/task/spawn arguments (stored in
-// linear memory, passed to the host as ptr+len), and host builtins
-// fb_pixel, fb_clear, key_poll, rand_below, peek, poke.
+// string literals only as print/say/task/spawn arguments or str_ptr
+// (stored in linear memory), bitwise operators, and host builtins
+// fb_pixel, fb_clear, key_poll, rand_below, peek, poke, peek8, poke8,
+// beep, timer_now_s, timer_ms, shr_u, div_u, rem_u. Line-based
+// include "file.paw"; splices another source file (path relative to
+// the including file) before lexing, so wasm/stdlib.paw is shared.
 // Arrays, string variables and string concatenation die loudly here
 // until the byte-string runtime lands; they are not faked.
 
@@ -537,6 +548,9 @@ fn is_host_builtin(n: string) -> bool {
     return n == "print" || n == "say" || n == "task" || n == "spawn" ||
            n == "fb_pixel" || n == "fb_clear" || n == "key_poll" ||
            n == "rand_below" || n == "peek" || n == "poke" ||
+           n == "peek8" || n == "poke8" || n == "beep" ||
+           n == "timer_now_s" || n == "timer_ms" || n == "shr_u" ||
+           n == "div_u" || n == "rem_u" || n == "str_ptr" ||
            n == "len" || n == "exit";
 }
 
@@ -557,7 +571,9 @@ fn expr_type(e: int) -> int {
     if (k == 14) {
         let n: string = node_text[e];
         if (n == "key_poll" || n == "rand_below" || n == "peek" ||
-            n == "len") { return 1; }
+            n == "peek8" || n == "timer_now_s" || n == "timer_ms" ||
+            n == "shr_u" || n == "div_u" || n == "rem_u" ||
+            n == "str_ptr" || n == "len") { return 1; }
         if (is_host_builtin(n)) { return 0; }
         let f: int = find_fn(n);
         if (f >= 0) { return node_val[f]; }
@@ -618,6 +634,29 @@ fn gen_call(e: int) -> void {
         emit("    i32.store");
         return;
     }
+    if (n == "peek8") {
+        gen_args(node_a[e]);
+        emit("    i32.load8_u");
+        return;
+    }
+    if (n == "poke8") {
+        gen_args(node_a[e]);
+        emit("    i32.store8");
+        return;
+    }
+    if (n == "shr_u" || n == "div_u" || n == "rem_u") {
+        gen_args(node_a[e]);
+        emit("    i32." + n);
+        return;
+    }
+    if (n == "str_ptr") {
+        if (node_a[e] < 0 || node_kind[node_a[e]] != 11) {
+            die("wasm backend: str_ptr needs a string literal");
+        }
+        let idx: int = literal_index(node_text[node_a[e]]);
+        emit("    i32.const " + int_to_str(lit_offsets[idx]));
+        return;
+    }
     if (n == "exit") {
         gen_args(node_a[e]);
         emit("    drop");
@@ -625,7 +664,8 @@ fn gen_call(e: int) -> void {
         return;
     }
     if (n == "fb_pixel" || n == "fb_clear" || n == "key_poll" ||
-        n == "rand_below") {
+        n == "rand_below" || n == "beep" || n == "timer_now_s" ||
+        n == "timer_ms") {
         gen_args(node_a[e]);
         emit("    call $" + n);
         return;
@@ -675,6 +715,11 @@ fn gen_binop(e: int) -> void {
     if (op == "<=") { emit("    i32.le_s"); return; }
     if (op == ">") { emit("    i32.gt_s"); return; }
     if (op == ">=") { emit("    i32.ge_s"); return; }
+    if (op == "&") { emit("    i32.and"); return; }
+    if (op == "|") { emit("    i32.or"); return; }
+    if (op == "^") { emit("    i32.xor"); return; }
+    if (op == "<<") { emit("    i32.shl"); return; }
+    if (op == ">>") { emit("    i32.shr_s"); return; }
     die("wasm backend: unknown operator " + op);
 }
 
@@ -709,6 +754,12 @@ fn gen_expr(e: int) -> void {
             gen_expr(node_a[e]);
             emit("    i32.sub");
         } else {
+            if (node_text[e] == "~") {
+                gen_expr(node_a[e]);
+                emit("    i32.const -1");
+                emit("    i32.xor");
+                return;
+            }
             gen_expr(node_a[e]);
             emit("    i32.eqz");
         }
@@ -921,6 +972,13 @@ fn gen_program() -> void {
     emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
          "rand_below" + chr(34) +
          " (func $rand_below (param i32) (result i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "beep" + chr(34) + " (func $beep (param i32 i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "timer_now_s" + chr(34) +
+         " (func $timer_now_s (result i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "timer_ms" + chr(34) + " (func $timer_ms (result i32)))");
     emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 1)");
     i = 0;
     while (i < len(global_list)) {
@@ -944,6 +1002,47 @@ fn gen_program() -> void {
     emit(")");
 }
 
+// ---------- include preprocessing ----------
+// A line that is exactly: include "relative/path.paw";
+// is replaced by that file, expanded recursively (depth limit 8).
+// Paths resolve relative to the including file, so a game can write
+// include "../wasm/stdlib.paw"; and share the scene stdlib.
+fn dir_of(path: string) -> string {
+    let last: int = -1;
+    let i: int = 0;
+    while (i < len(path)) {
+        if (char_at(path, i) == 47) { last = i; }
+        i = i + 1;
+    }
+    if (last < 0) { return ""; }
+    return substr(path, 0, last + 1);
+}
+
+fn expand_includes(text: string, dir: string, depth: int) -> string {
+    if (depth > 8) { die("include nested too deep"); }
+    let result: string = "";
+    let i: int = 0;
+    while (i < len(text)) {
+        let j: int = i;
+        while (j < len(text) && char_at(text, j) != 10) { j = j + 1; }
+        let line: string = substr(text, i, j - i);
+        if (len(line) > 10 && substr(line, 0, 8) == "include " &&
+            char_at(line, 8) == 34) {
+            let k: int = 9;
+            while (k < len(line) && char_at(line, k) != 34) { k = k + 1; }
+            if (k >= len(line)) { die("bad include line: " + line); }
+            let inc: string = substr(line, 9, k - 9);
+            let body: string = read_file(dir + inc);
+            result = result +
+                expand_includes(body, dir + dir_of(inc), depth + 1) + "\n";
+        } else {
+            result = result + line + "\n";
+        }
+        i = j + 1;
+    }
+    return result;
+}
+
 fn main() -> int {
     if (arg_count() < 2) {
         print("usage: pawc-wasm <input.paw> [-o output.wat]");
@@ -955,13 +1054,13 @@ fn main() -> int {
         return 0;
     }
     if (arg(1) == "--version") {
-        print("pawc-wasm 0.1.0 (PawLang, WAT backend)");
+        print("pawc-wasm 0.2.0 (PawLang, WAT backend)");
         return 0;
     }
     init_globals();
     cur_ret = 0;
     lit_offsets = [];
-    src = read_file(arg(1));
+    src = expand_includes(read_file(arg(1)), dir_of(arg(1)), 0);
     src_len = len(src);
     lex();
     parse_program();

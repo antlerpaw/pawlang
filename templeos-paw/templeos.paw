@@ -1,57 +1,83 @@
 // TempleOS Paw, rewritten in PawLang, compiled to WebAssembly.
-// The JS host only provides fb_pixel/fb_clear/print_str and keys.
-// No font renderer yet: text goes to the host log overlay, the
-// framebuffer draws the boot screen, border and the paw.
+// The JS host only provides fb_pixel/fb_clear/print_str, keys, beep
+// and timers. Everything else is PawLang: the closed 16-color
+// palette (pal16), beep events, the seeded oracle and the DolDoc
+// viewer all come from wasm/stdlib.paw.
 // frame(tick, key) is called by the host every animation frame.
-// Keys: 1 = Snake, 2 = Puppygirl vs Jelenie (host switches module).
+// Keys: 1 = Snake, 2 = Puppygirl (host switches module),
+// 3 = oracle, 4 = DolDoc page, 0 = back to menu, m = mute.
+include "../wasm/stdlib.paw";
+include "oracle_sentences.paw";
 
 let selected: int = 0;
-
-fn rect(x: int, y: int, w: int, h: int, color: int) -> void {
-    let yy: int = 0;
-    while (yy < h) {
-        let xx: int = 0;
-        while (xx < w) {
-            fb_pixel(x + xx, y + yy, color);
-            xx = xx + 1;
-        }
-        yy = yy + 1;
-    }
-}
+let page: int = 0;
+let oracle_counter: int = 0;
 
 fn paw(cx: int, cy: int, color: int) -> void {
-    // Main pad plus four toes, honest rectangles, hand placed.
-    rect(cx - 40, cy + 10, 80, 55, color);
-    rect(cx - 85, cy - 35, 34, 48, color);
-    rect(cx - 38, cy - 58, 36, 52, color);
-    rect(cx + 12, cy - 58, 36, 52, color);
-    rect(cx + 56, cy - 35, 34, 48, color);
+    // Main pad plus four round toes, hand placed.
+    draw_disc(cx, cy + 34, 42, color);
+    draw_disc(cx - 68, cy - 18, 20, color);
+    draw_disc(cx - 24, cy - 40, 21, color);
+    draw_disc(cx + 24, cy - 40, 21, color);
+    draw_disc(cx + 68, cy - 18, 20, color);
+}
+
+fn menu_draw(tick: int) -> void {
+    fb_clear(pal16(1));
+    draw_rect(0, 0, 640, 8, pal16(12));
+    draw_rect(0, 472, 640, 8, pal16(12));
+    draw_rect(0, 0, 8, 480, pal16(12));
+    draw_rect(632, 0, 8, 480, pal16(12));
+    // Palette strip: all 16 colors, proof on the boot screen.
+    let i: int = 0;
+    while (i < 16) {
+        draw_rect(80 + i * 30, 28, 26, 18, pal16(i));
+        i = i + 1;
+    }
+    let bob: int = pulse(tick, 90) / 42;
+    paw(320, 190 + bob, pal16(14));
+    draw_disc(320, 224 + bob, 16, pal16(13));
+    draw_rect(90, 340, 130, 40, pal16(9));
+    draw_rect(255, 340, 130, 40, pal16(10));
+    draw_rect(420, 340, 130, 40, pal16(5));
+    if (selected == 1) { draw_rect(90, 388, 130, 6, pal16(15)); }
+    if (selected == 2) { draw_rect(255, 388, 130, 6, pal16(15)); }
+    if (page != 0) { draw_rect(420, 388, 130, 6, pal16(15)); }
+    particles_draw();
+}
+
+fn doldoc_draw() -> void {
+    dd_parse(str_ptr("{center}{h1}TEMPLEOS PAW{/h1}\n{center}{fg:11}sixteen colors, one paw{/fg}\n{hr}\n{fg:14}1{/fg} {link:SNAKE}   {fg:14}2{/fg} {link:PUPPYGIRL}\n{fg:14}3{/fg} oracle of the day, seeded by the Warsaw date\n{fg:14}4{/fg} this DolDoc page, colors inline\n{fg:14}0{/fg} back to menu   {fg:14}m{/fg} mute beeps\n\n{bg:1}{fg:15} beep {/fg}{/bg} boot 523, apple 1319, oracle 784\n{fg:10}cloud shade{/fg} drifts over Snake in 24 seconds;\napples only spawn in the shade, sway builds on turns.\n\n{btn:PAW} {fg:13}hand drawn, no generated graphics{/fg}\n{hr}\n{center}{fg:8}DolDoc rendered by PawLang on wasm{/fg}"),
+             len("{center}{h1}TEMPLEOS PAW{/h1}\n{center}{fg:11}sixteen colors, one paw{/fg}\n{hr}\n{fg:14}1{/fg} {link:SNAKE}   {fg:14}2{/fg} {link:PUPPYGIRL}\n{fg:14}3{/fg} oracle of the day, seeded by the Warsaw date\n{fg:14}4{/fg} this DolDoc page, colors inline\n{fg:14}0{/fg} back to menu   {fg:14}m{/fg} mute beeps\n\n{bg:1}{fg:15} beep {/fg}{/bg} boot 523, apple 1319, oracle 784\n{fg:10}cloud shade{/fg} drifts over Snake in 24 seconds;\napples only spawn in the shade, sway builds on turns.\n\n{btn:PAW} {fg:13}hand drawn, no generated graphics{/fg}\n{hr}\n{center}{fg:8}DolDoc rendered by PawLang on wasm{/fg}"));
+    dd_render();
 }
 
 fn boot() -> void {
-    fb_clear(0);
-    rect(0, 0, 640, 8, 16711680);
-    rect(0, 472, 640, 8, 16711680);
-    rect(0, 0, 8, 480, 16711680);
-    rect(632, 0, 8, 480, 16711680);
+    rng_seed(warsaw_today());
+    beep_event(1);
     say("TempleOS Paw - PawLang on wasm");
-    say("1 Snake 3D bundled, 2 Puppygirl vs Jelenie bundled");
+    say("1 Snake, 2 Puppygirl, 3 oracle, 4 DolDoc, m mute");
+    menu_draw(0);
 }
 
 fn frame(tick: int, key: int) -> int {
-    if (key == 49) { selected = 1; }
-    if (key == 50) { selected = 2; }
-    fb_clear(0);
-    rect(0, 0, 640, 8, 16711680);
-    rect(0, 472, 640, 8, 16711680);
-    rect(0, 0, 8, 480, 16711680);
-    rect(632, 0, 8, 480, 16711680);
-    let bob: int = (tick / 12) % 2;
-    paw(320, 210 + bob * 6, 16776960);
-    rect(170, 360, 130, 36, 255);
-    rect(340, 360, 130, 36, 65280);
-    if (selected == 1) { rect(170, 404, 130, 6, 16777215); }
-    if (selected == 2) { rect(340, 404, 130, 6, 16777215); }
+    if (key == 49) { selected = 1; beep_event(8); }
+    if (key == 50) { selected = 2; beep_event(8); }
+    if (key == 51) {
+        page = 0;
+        oracle_say(oracle_pick(warsaw_today(), oracle_counter));
+        oracle_counter = oracle_counter + 1;
+        beep_event(5);
+        burst(320, 220, pal16(11), 18);
+    }
+    if (key == 52) { page = 1; beep_event(8); }
+    if (key == 48) { page = 0; }
+    if (key == 109) {
+        if (beep_is_muted() == 0) { beep_set_mute(1); say("beeps muted"); }
+        else { beep_set_mute(0); say("beeps on"); beep_event(8); }
+    }
+    if (page == 1) { doldoc_draw(); }
+    else { menu_draw(tick); }
     return selected;
 }
 

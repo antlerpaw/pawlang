@@ -1,0 +1,60 @@
+// gaps.paw - parity probes for the five PawLang gaps and the scene
+// stdlib. tests/wasm_test.mjs instantiates gaps.wasm with a fake
+// host (recorded beeps, fixed clock) and checks every export here
+// against the interpreter tables and the swarm specifications.
+include "../stdlib.paw";
+include "../../templeos-paw/oracle_sentences.paw";
+
+fn pal(i: int) -> int { return pal16(i); }
+fn bits_test() -> int {
+    return ((5 ^ 3) << 2) | (1 << 4) | (255 & 15) | (~0 & 0);
+}
+fn tween_at(t: int) -> int { return tween(0, 100, t, 10); }
+fn pulse_at(t: int) -> int { return pulse(t, 100); }
+fn mix_at(t: int) -> int { return mix_color(pal16(0), pal16(15), t, 10); }
+
+fn beep_test(ev: int) -> void { beep_event(ev); }
+fn mute_test(m: int) -> void { beep_set_mute(m); }
+
+fn seed_rng(s: int) -> void { rng_seed(s); }
+fn next_rng() -> int { return rng_next(); }
+fn below_rng(n: int) -> int { return rng_below(n); }
+fn oracle_idx(seed: int, counter: int) -> int {
+    return oracle_pick(seed, counter);
+}
+fn oracle_speak(seed: int, counter: int) -> void {
+    oracle_say(oracle_pick(seed, counter));
+}
+fn warsaw_at(epoch_s: int) -> int { return warsaw_yyyymmdd_at(epoch_s); }
+
+fn dd_load() -> void {
+    dd_parse(str_ptr("{fg:11}HI{/fg} {bg:1}{fg:15}PAW{/fg}{/bg}\n{hr}{link:GO} {fg:99}X {bogus}"),
+             len("{fg:11}HI{/fg} {bg:1}{fg:15}PAW{/fg}{/bg}\n{hr}{link:GO} {fg:99}X {bogus}"));
+}
+fn dd_fg_at(x: int, y: int) -> int { return dd_cell_fg(x, y); }
+fn dd_bg_at(x: int, y: int) -> int { return dd_cell_bg(x, y); }
+fn dd_ch_at(x: int, y: int) -> int { return dd_cell_ch(x, y); }
+fn dd_flags_at(x: int, y: int) -> int { return dd_cell_flags(x, y); }
+fn dd_warn() -> int { return dd_warn_count(); }
+fn dd_draw() -> void { dd_render(); }
+
+fn cloud_setup(seed: int) -> void { cloud_init(seed); }
+fn cloud_advance(dt: int) -> void { cloud_tick(dt); }
+fn shade_at(x: int, y: int) -> int { return cloud_shade(x, y); }
+fn phase_now() -> int { return cloud_phase(); }
+fn cloud_speak() -> void { cloud_name_say(); }
+
+fn burst_test() -> int {
+    rng_seed(67);
+    burst(320, 240, pal16(13), 18);
+    return particles_alive();
+}
+fn particles_frame() -> int {
+    particles_draw();
+    return particles_alive();
+}
+
+fn main() -> int {
+    say("gaps probes ready");
+    return 0;
+}
