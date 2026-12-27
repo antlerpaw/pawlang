@@ -668,7 +668,9 @@ fn dd_render() -> void {
 // Kinds: 1 snake-head 2 snake-body 3 apple 4 puppygirl 5 deer
 // 6 bone 7 fighter 8 fighter-bot 9 wall 10 loot 11 car
 // 12 car-deer 13 ball 14 goal 15 heart 16 storm 17 boost-pad
-// 18 tree 19 rock 20 chest. Dir: 0 up 1 right 2 down 3 left.
+// 18 tree 19 rock 20 chest 21 flower 22 lamp 23 banner.
+// Dir: 0 up 1 right 2 down 3 left. Props (scene_prop) may sit
+// outside the board so the arena reads as a living valley.
 let scene_n: int = 0;
 fn scene_begin(tick: int) -> void {
     scene_n = 0;
@@ -688,10 +690,9 @@ fn scene_light(warmth: int) -> void {
 fn scene_focus(gx: int, gy: int) -> void {
     poke(44020, (gx + 1) * 64 + (gy + 1));
 }
-fn scene_entity(kind: int, gx: int, gy: int, dir: int,
+fn scene_record(kind: int, gx: int, gy: int, dir: int,
                 variant: int) -> void {
     if (scene_n >= 256) { return; }
-    if (gx < 0 || gx >= 32 || gy < 0 || gy >= 24) { return; }
     let base: int = 44032 + scene_n * 20;
     poke(base, kind);
     poke(base + 4, gx);
@@ -700,6 +701,56 @@ fn scene_entity(kind: int, gx: int, gy: int, dir: int,
     poke(base + 16, variant);
     scene_n = scene_n + 1;
     poke(44004, scene_n);
+}
+fn scene_entity(kind: int, gx: int, gy: int, dir: int,
+                variant: int) -> void {
+    if (gx < 0 || gx >= 32 || gy < 0 || gy >= 24) { return; }
+    scene_record(kind, gx, gy, dir, variant);
+}
+// Arena prop outside the playfield: gx -5..36, gy -5..28.
+// Variant packs theme*10+phase; host sways trees/banners/flowers
+// and pulses lamp glow from the phase, no per-frame PawLang cost.
+fn scene_prop(kind: int, gx: int, gy: int, variant: int) -> void {
+    if (gx < 0 - 5 || gx > 36 || gy < 0 - 5 || gy > 28) { return; }
+    scene_record(kind, gx, gy, 2, variant);
+}
+// Living arena ring, one call per mode. Themes: 0 meadow (snake),
+// 1 blossom (puppygirl), 2 teal dusk (hybrid), 3 storm (battle),
+// 4 stadium (rocket). Tall props only behind/side, low flowers and
+// rocks in front, so nothing ever occludes gameplay on a phone.
+fn scene_arena(theme: int) -> void {
+    let i: int = 0;
+    let gx: int = 0 - 3;
+    while (gx <= 34) {
+        let kind: int = 18;
+        if (i % 3 == 1) { kind = 22; }
+        if (theme == 4 && i % 2 == 0) { kind = 23; }
+        if (theme == 3 && i % 3 == 2) { kind = 19; }
+        scene_prop(kind, gx, 0 - 3, theme * 10 + i % 10);
+        gx = gx + 5;
+        i = i + 1;
+    }
+    i = 0;
+    gx = 0 - 2;
+    while (gx <= 33) {
+        let kind2: int = 21;
+        if (i % 3 == 2) { kind2 = 19; }
+        scene_prop(kind2, gx, 26, theme * 10 + i % 10);
+        gx = gx + 6;
+        i = i + 1;
+    }
+    i = 0;
+    let gy: int = 1;
+    while (gy <= 22) {
+        let kind3: int = 18;
+        if (i % 2 == 1) { kind3 = 22; }
+        if (theme == 4) { kind3 = 23; }
+        if (theme == 3 && i % 2 == 0) { kind3 = 19; }
+        scene_prop(kind3, 0 - 3, gy, theme * 10 + i % 10);
+        scene_prop(kind3, 34, gy + 2, theme * 10 + (i + 5) % 10);
+        gy = gy + 5;
+        i = i + 1;
+    }
 }
 fn scene_count() -> int { return scene_n; }
 fn scene_end() -> void { poke(44004, scene_n); }
