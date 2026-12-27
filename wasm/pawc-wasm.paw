@@ -614,7 +614,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "peek8" || n == "poke8" || n == "beep" ||
            n == "timer_now_s" || n == "timer_ms" || n == "shr_u" ||
            n == "div_u" || n == "rem_u" || n == "str_ptr" ||
-           n == "len" || n == "push" || n == "exit" ||
+           n == "len" || n == "push" || n == "pop" || n == "exit" ||
            n == "char_at" || n == "substr" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
            n == "getenv" || n == "arg" || n == "arg_count" ||
@@ -665,6 +665,12 @@ fn expr_type(e: int) -> int {
         }
         if (n == "stdin_eof") { return 3; }
         if (n == "push") { return 0; }
+        if (n == "pop") {
+            if (node_a[e] >= 0 && expr_type(node_a[e]) > 10) {
+                return expr_type(node_a[e]) - 10;
+            }
+            return 1;
+        }
         if (is_host_builtin(n)) { return 0; }
         let f: int = find_fn(n);
         if (f >= 0) { return node_val[f]; }
@@ -742,6 +748,15 @@ fn gen_call(e: int) -> void {
         }
         gen_args(node_a[e]);
         emit("    call $__arr_push");
+        return;
+    }
+    if (n == "pop") {
+        if (node_a[e] < 0 || expr_type(node_a[e]) < 10 ||
+            node_next[node_a[e]] >= 0) {
+            die("wasm backend: pop(array) needs one array");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__arr_pop");
         return;
     }
     if (n == "peek") {
@@ -1414,6 +1429,37 @@ fn gen_runtime() -> void {
         "    i32.const 1",
         "    i32.add",
         "    i32.store",
+        "    return",
+        "  )",
+        "  (func $__arr_pop (param i32) (result i32)",
+        "    (local i32)",
+        "    local.get 0",
+        "    i32.eqz",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.eqz",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    local.get 0",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.const 1",
+        "    i32.sub",
+        "    local.tee 1",
+        "    i32.store",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 1",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    i32.load",
         "    return",
         "  )",
         "  (; string runtime: NUL-terminated bytes, i32 pointer, null",

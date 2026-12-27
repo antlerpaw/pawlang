@@ -83,6 +83,44 @@ fn push_null() -> int {
     return len(g);
 }
 
+fn pop_test() -> int {
+    let xs: int[] = [10, 20, 30];
+    print(pop(xs));
+    print(len(xs));
+    push(xs, 40);
+    print(pop(xs));
+    print(pop(xs));
+    print(sum(xs));
+    return len(xs);
+}
+
+fn pop_string() -> string {
+    let ws: string[] = ["antler", "paw"];
+    return pop(ws) + "!" + int_to_str(len(ws));
+}
+
+fn pop_bool() -> int {
+    let flags: bool[] = [true, false];
+    if (pop(flags)) { return 1; }
+    return len(flags);
+}
+
+fn pop_nested() -> int {
+    let rows: int[][] = [[1, 2], [3, 4, 5]];
+    let row: int[] = pop(rows);
+    return sum(row) * 10 + len(rows);
+}
+
+fn pop_empty() -> int {
+    let xs: int[] = [];
+    return pop(xs);
+}
+
+fn pop_null() -> int {
+    let fresh: int[];
+    return pop(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -95,5 +133,9 @@ fn main() -> int {
     g = squares(5);
     print(sum(g));
     print(get_at(2));
+    print(pop_test());
+    print(pop_string());
+    print(pop_bool());
+    print(pop_nested());
     return 0;
 }

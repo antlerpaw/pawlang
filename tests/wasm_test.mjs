@@ -425,7 +425,8 @@ check("array null global len is 0, push on null traps", () => {
 check("arrays main log matches x86-64 parity output", () => {
   assert.equal(arrays.ex.main(), 0);
   assert.deepEqual(arrays.log, ["arrays parity", "0", "18", "285",
-    "4950100", "491", "4", "17", "30", "30"]);
+    "4950100", "491", "4", "17", "30", "30", "30", "2", "40",
+    "20", "10", "1", "paw!1", "1", "121"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -433,6 +434,13 @@ check("array aliasing, bool[], nested literal", () => {
   assert.equal(arrays.ex.alias_test(), 491);
   assert.equal(arrays.ex.bool_test(), 4);
   assert.equal(arrays.ex.nested_test(), 17);
+});
+check("pop removes last element, empty/null pop traps", () => {
+  const fresh = arrays; // pop_test builds its own array each call
+  assert.equal(fresh.ex.pop_bool(), 1);
+  assert.equal(fresh.ex.pop_nested(), 121);
+  assert.throws(() => arrays.ex.pop_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.pop_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

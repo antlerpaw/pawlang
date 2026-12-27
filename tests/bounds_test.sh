@@ -77,7 +77,9 @@ for spec in \
   "substr_negative|pawlang: panic: substr start -1 length 1 out of bounds (len 3)" \
   "substr_negative_len|pawlang: panic: substr start 0 length -1 out of bounds (len 3)" \
   "chr_oob|pawlang: panic: chr value 256 out of bounds (byte range 0..255)" \
-  "read_bytes_negative|pawlang: panic: read_bytes count -1 out of bounds (must be >= 0)"
+  "read_bytes_negative|pawlang: panic: read_bytes count -1 out of bounds (must be >= 0)" \
+  "pop_empty|pawlang: panic: pop from empty array (len 0)" \
+  "pop_null|pawlang: panic: pop on null array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

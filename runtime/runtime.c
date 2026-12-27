@@ -277,8 +277,8 @@ void paw_array_push(PawArray *a, long v) {
     a->data[a->len++] = v;
 }
 long paw_array_pop(PawArray *a) {
-    /* Not exposed as a PawLang builtin yet; checked here so a
-     * future pop() builtin inherits the panic instead of UB. */
+    /* pop(arr) builtin: removes and returns the last element.
+     * Empty or null arrays panic, never UB. */
     paw_array_check_live(a, "pop");
     if (a->len == 0) {
         fprintf(stderr,

@@ -56,8 +56,10 @@ fn main() -> int {
 - Operators: `+ - * / %`, comparisons, `&&`, `||` (short-circuit),
   `!`, unary `-`. `+` concatenates strings, `==` compares them.
 - Globals with constant initializers; locals with `let x: int = 0;`.
-- Builtins: `print`, `say`, `task`, `spawn`, `len`, `push`,
-  `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
+- Builtins: `print`, `say`, `task`, `spawn`, `len`, `push`, `pop`
+  (removes and returns the last array element; its type is the
+  element type, so `pop` on `string[]` is a `string` and on
+  `int[][]` an `int[]`), `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
   `exec` (run a shell command, returns exit code), `getenv`.
@@ -176,8 +178,8 @@ Checked, with a panic on violation:
   for example `pawlang: panic: array index 3 out of bounds
   (len 3) on read`.
 - Array `push` growth (capacity doubling and allocation size are
-  overflow-checked), `pop` from an empty or null array in the
-  runtime (`pop` is not a PawLang builtin yet), and `len`.
+  overflow-checked), `pop` from an empty or null array
+  (`pawlang: panic: pop from empty array (len 0)`), and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
   This is a behaviour change: `char_at` used to return 0.
@@ -233,7 +235,8 @@ if/else, while, recursion, bitwise operators, line-based
 `key_poll`, `rand_below`, `peek`, `poke`, `peek8`, `poke8`,
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
-literals, index read/write at every level, `len`, `push` with
+literals, index read/write at every level, `len`, `push`/`pop`
+(`pop` returns the element type and traps on empty/null) with
 doubling growth, row aliasing, array params/returns/globals, on
 a bump heap at 65536..262144 in linear
 memory (leaked by design, like the x86-64 runtime);
