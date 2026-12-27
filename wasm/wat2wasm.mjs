@@ -19,9 +19,11 @@ function tokenize(src) {
     if (c === "(" && src[i + 1] === ";") {
       let depth = 1; i += 2;
       while (i < src.length && depth > 0) {
-        if (src[i] === "(" && src[i + 1] === ";") depth++;
-        if (src[i] === ";" && src[i + 1] === ")") depth--;
-        i++;
+        // Skip both chars of "(;" and ";)", or the closing paren
+        // leaks into the token stream as a stray ")".
+        if (src[i] === "(" && src[i + 1] === ";") { depth++; i += 2; }
+        else if (src[i] === ";" && src[i + 1] === ")") { depth--; i += 2; }
+        else i++;
       }
       continue;
     }

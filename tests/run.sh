@@ -67,6 +67,7 @@ if command -v node >/dev/null 2>&1; then
   echo "== wasm backend + TempleOS Paw bundled games"
   sh wasm/build.sh
   node tests/wasm_test.mjs
+  sh tests/wasm_arrays_parity.sh
 fi
 
 echo "ALL TESTS PASSED"

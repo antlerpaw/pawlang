@@ -75,8 +75,10 @@ cloud shade maps headlessly - pretty is verified, not claimed.
 
 ## Honest limits
 
-- The wasm backend still has no arrays or string variables; the
-  stdlib works around it with peek/poke and `str_ptr` literals.
+- The wasm backend now has int[]/bool[] arrays (bump heap,
+  bounds trap, x86-64 parity tests) but still no string
+  variables; the stdlib still works with peek/poke and
+  `str_ptr` literals and has not been migrated to arrays yet.
   `include` is a wasm-backend feature for now, the x86 backend does
   not have it yet.
 - DolDoc font is uppercase 3x5 (lowercase folds up, Polish

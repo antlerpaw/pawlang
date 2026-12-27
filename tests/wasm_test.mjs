@@ -313,4 +313,32 @@ check("puppygirl moves right, lives intact, palette only", () => {
     assert.ok(PALETTE.includes(c), "color " + c);
 });
 
+
+// ---- int[]/bool[] arrays (wasm/examples/arrays.paw) ----
+// Same source compiles on x86-64; tests/wasm_arrays_parity.sh
+// diffs native stdout against this log byte for byte.
+const arrays = await load("wasm/examples/arrays.wasm");
+check("array null global len is 0, push on null traps", () => {
+  assert.equal(arrays.ex.null_len(), 0);
+  assert.throws(() => arrays.ex.push_null(), WebAssembly.RuntimeError);
+});
+check("arrays main log matches x86-64 parity output", () => {
+  assert.equal(arrays.ex.main(), 0);
+  assert.deepEqual(arrays.log, ["arrays parity", "0", "18", "285",
+    "4950100", "491", "4", "17", "30", "30"]);
+});
+check("array growth past cap 8 keeps every element", () =>
+  assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
+check("array aliasing, bool[], nested literal", () => {
+  assert.equal(arrays.ex.alias_test(), 491);
+  assert.equal(arrays.ex.bool_test(), 4);
+  assert.equal(arrays.ex.nested_test(), 17);
+});
+check("array bounds trap like the x86-64 panic", () => {
+  assert.equal(arrays.ex.get_at(0), 10);
+  assert.throws(() => arrays.ex.get_at(3), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.get_at(-1), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.set_oob(), WebAssembly.RuntimeError);
+});
+
 console.log(`wasm tests: ${passed}/${passed} passed`);

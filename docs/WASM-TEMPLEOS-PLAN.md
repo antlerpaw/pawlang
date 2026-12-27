@@ -24,9 +24,12 @@ TempleOS Paw, rewritten in PawLang.
 
 ## Honest limits of the pilot backend
 
-- int/bool only (i32). String literals only as print/say/task/
-  spawn arguments. No arrays, string variables or concatenation
-  in the wasm backend yet; unsupported code dies loudly.
+- int/bool (i32) plus int[]/bool[] arrays on a bump heap
+  (65536..262144, bounds/null trap, parity-tested against the
+  x86-64 backend in tests/wasm_arrays_parity.sh). String
+  literals only as print/say/task/spawn arguments or str_ptr.
+  No string variables, string[] or concatenation in the wasm
+  backend yet; unsupported code dies loudly.
 - WAT text stage exists because PawLang strings are C strings and
   cannot hold NUL bytes, so the compiler cannot emit binary wasm
   directly yet. Next step: byte-string runtime, then direct
@@ -36,8 +39,9 @@ TempleOS Paw, rewritten in PawLang.
 
 ## Stages after the pilot
 
-1. Byte strings + arrays in the wasm backend, parity tests
-   against the x86-64 backend on the same `.paw` programs.
+1. Byte strings in the wasm backend (arrays landed, see above),
+   parity tests against the x86-64 backend on the same `.paw`
+   programs.
 2. TempleOS Paw: terminal, DolDoc-flavoured viewer, font,
    file browser over host imports, all in PawLang.
 3. Snake: port the new-era handcrafted mode rules to PawLang

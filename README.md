@@ -230,8 +230,17 @@ if/else, while, recursion, bitwise operators, string literals as
 print/say arguments or `str_ptr`, line-based `include "file.paw";`,
 and host builtins `fb_pixel`, `fb_clear`, `key_poll`,
 `rand_below`, `peek`, `poke`, `peek8`, `poke8`, `beep`,
-`timer_now_s`, `timer_ms`. Arrays and string variables die
-loudly in this backend until the byte-string runtime lands.
+`timer_now_s`, `timer_ms`. `int[]`/`bool[]` arrays work too:
+literals, index read/write, `len`, `push` with doubling growth,
+aliasing, array params/returns/globals, on a bump heap at
+65536..262144 in linear memory (leaked by design, like the
+x86-64 runtime); out-of-bounds and null-array access trap,
+mirroring the x86-64 panic, and `len` of a null array is 0.
+String variables and `string[]` die loudly in this backend
+until the byte-string runtime lands. Array parity proof:
+`wasm/examples/arrays.paw` (same source, both backends) plus
+`sh tests/wasm_arrays_parity.sh`, which diffs native stdout
+against wasm stdout byte for byte.
 
 `wasm/stdlib.paw` is the PawLang scene stdlib games include:
 the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,

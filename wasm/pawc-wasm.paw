@@ -2,6 +2,9 @@
 // Shares the lexer and parser with compiler/pawc.paw; the code
 // generator below emits WAT instead of x86-64 assembly.
 // No LLVM, no Emscripten, no transpiling PawLang to JavaScript.
+// int[]/bool[] arrays live on a bump heap in linear memory
+// (header len/cap/data, i32 elements, bounds trap like the
+// x86-64 runtime panic); string[] still dies loudly.
 //
 // Type codes: 0 void, 1 int, 2 string, 3 bool, 11/12/13 arrays.
 // Node kinds: 0 fn, 1 param, 2 block, 3 let, 4 assign, 5 index-assign,
@@ -466,18 +469,23 @@ fn parse_program() -> void {
 // ---------- code generation (WebAssembly text, WAT) ----------
 // PawLang -> WAT, assembled to .wasm by wasm/wat2wasm.mjs (original,
 // no LLVM, no Emscripten). Supported subset, honestly: int and bool
-// values (i32), locals, globals, if/else, while, recursion, calls,
+// values (i32), int[]/bool[] arrays (literal, index read/write,
+// len, push with doubling growth, bounds/null trap, aliasing,
+// array params/returns/globals; heap at 65536..262144, leaked by
+// design like the x86-64 runtime), locals, globals, if/else,
+// while, recursion, calls,
 // string literals only as print/say/task/spawn arguments or str_ptr
 // (stored in linear memory), bitwise operators, and host builtins
 // fb_pixel, fb_clear, key_poll, rand_below, peek, poke, peek8, poke8,
 // beep, timer_now_s, timer_ms, shr_u, div_u, rem_u. Line-based
 // include "file.paw"; splices another source file (path relative to
 // the including file) before lexing, so wasm/stdlib.paw is shared.
-// Arrays, string variables and string concatenation die loudly here
-// until the byte-string runtime lands; they are not faked.
+// String variables, string[] and string concatenation die loudly
+// here until the byte-string runtime lands; they are not faked.
 
 let cur_ret: int;
 let lit_offsets: int[];
+let arr_tmp_next: int;
 
 fn emit(line: string) -> void {
     out_text = out_text + line + "\n";
@@ -551,7 +559,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "peek8" || n == "poke8" || n == "beep" ||
            n == "timer_now_s" || n == "timer_ms" || n == "shr_u" ||
            n == "div_u" || n == "rem_u" || n == "str_ptr" ||
-           n == "len" || n == "exit";
+           n == "len" || n == "push" || n == "exit";
 }
 
 fn expr_type(e: int) -> int {
@@ -560,6 +568,15 @@ fn expr_type(e: int) -> int {
     if (k == 11) { return 2; }
     if (k == 12) { return 3; }
     if (k == 13) { return var_type(node_text[e]); }
+    if (k == 15) {
+        let bt: int = expr_type(node_a[e]);
+        if (bt >= 10) { return bt - 10; }
+        return 1;
+    }
+    if (k == 16) {
+        if (node_a[e] >= 0) { return expr_type(node_a[e]) + 10; }
+        return 11;
+    }
     if (k == 18) {
         if (node_text[e] == "!") { return 3; }
         return 1;
@@ -574,6 +591,7 @@ fn expr_type(e: int) -> int {
             n == "peek8" || n == "timer_now_s" || n == "timer_ms" ||
             n == "shr_u" || n == "div_u" || n == "rem_u" ||
             n == "str_ptr" || n == "len") { return 1; }
+        if (n == "push") { return 0; }
         if (is_host_builtin(n)) { return 0; }
         let f: int = find_fn(n);
         if (f >= 0) { return node_val[f]; }
@@ -582,9 +600,10 @@ fn expr_type(e: int) -> int {
     return 1;
 }
 
-fn check_scalar(ty: int, what: string) -> void {
-    if (ty != 0 && ty != 1 && ty != 3) {
-        die("wasm backend: only int/bool/void supported for " + what);
+fn check_type(ty: int, what: string) -> void {
+    if (ty != 0 && ty != 1 && ty != 3 && ty != 11 && ty != 13) {
+        die("wasm backend: only int/bool/int[]/bool[]/void " +
+            "supported for " + what);
     }
 }
 
@@ -618,10 +637,24 @@ fn gen_call(e: int) -> void {
         return;
     }
     if (n == "len") {
-        if (node_a[e] < 0 || node_kind[node_a[e]] != 11) {
-            die("wasm backend: len() needs a string literal");
+        if (node_a[e] >= 0 && node_kind[node_a[e]] == 11) {
+            emit("    i32.const " + int_to_str(len(node_text[node_a[e]])));
+            return;
         }
-        emit("    i32.const " + int_to_str(len(node_text[node_a[e]])));
+        if (node_a[e] < 0 || expr_type(node_a[e]) < 10) {
+            die("wasm backend: len() needs a string literal or array");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__arr_len");
+        return;
+    }
+    if (n == "push") {
+        if (node_a[e] < 0 || expr_type(node_a[e]) < 10 ||
+            node_next[node_a[e]] < 0) {
+            die("wasm backend: push(array, value) needs an array");
+        }
+        gen_args(node_a[e]);
+        emit("    call $__arr_push");
         return;
     }
     if (n == "peek") {
@@ -679,6 +712,10 @@ fn gen_binop(e: int) -> void {
     let op: string = node_text[e];
     if (expr_type(node_a[e]) == 2 || expr_type(node_b[e]) == 2) {
         die("wasm backend: string operators not supported yet");
+    }
+    if ((expr_type(node_a[e]) >= 10 || expr_type(node_b[e]) >= 10) &&
+        op != "==" && op != "!=") {
+        die("wasm backend: only ==/!= on arrays");
     }
     if (op == "&&") {
         gen_expr(node_a[e]);
@@ -769,7 +806,35 @@ fn gen_expr(e: int) -> void {
         gen_binop(e);
         return;
     }
-    die("wasm backend: arrays and indexing not supported yet, use peek/poke");
+    if (k == 15) {
+        if (expr_type(node_a[e]) < 10) {
+            die("wasm backend: string indexing not supported yet");
+        }
+        gen_expr(node_a[e]);
+        gen_expr(node_b[e]);
+        emit("    call $__arr_get");
+        return;
+    }
+    if (k == 16) {
+        let tmp: int = arr_tmp_next;
+        arr_tmp_next = arr_tmp_next + 1;
+        emit("    call $__arr_new");
+        emit("    local.tee " + int_to_str(tmp));
+        let el: int = node_a[e];
+        while (el >= 0) {
+            if (expr_type(el) == 2 || expr_type(el) >= 10) {
+                die("wasm backend: only int/bool array elements");
+            }
+            emit("    local.get " + int_to_str(tmp));
+            gen_expr(el);
+            emit("    call $__arr_push");
+            el = node_next[el];
+        }
+        emit("    drop");
+        emit("    local.get " + int_to_str(tmp));
+        return;
+    }
+    die("wasm backend: cannot generate expression");
 }
 
 fn store_var(name: string) -> void {
@@ -796,15 +861,26 @@ fn gen_stmt(s: int) -> void {
         return;
     }
     if (k == 3) {
-        check_scalar(node_val[s], node_text[s]);
+        check_type(node_val[s], node_text[s]);
         if (node_a[s] >= 0) { gen_expr(node_a[s]); }
         else { emit("    i32.const 0"); }
         store_var(node_text[s]);
         return;
     }
     if (k == 4) {
+        check_type(var_type(node_text[s]), node_text[s]);
         gen_expr(node_a[s]);
         store_var(node_text[s]);
+        return;
+    }
+    if (k == 5) {
+        if (expr_type(node_a[s]) < 10) {
+            die("wasm backend: index assignment needs an array");
+        }
+        gen_expr(node_a[s]);
+        gen_expr(node_b[s]);
+        gen_expr(node_c[s]);
+        emit("    call $__arr_set");
         return;
     }
     if (k == 6) {
@@ -863,20 +939,41 @@ fn collect_locals(nd: int) -> void {
     collect_locals(node_next[nd]);
 }
 
+fn count_array_literals(nd: int) -> int {
+    if (nd < 0) { return 0; }
+    let n: int = 0;
+    if (node_kind[nd] == 16) { n = 1; }
+    return n + count_array_literals(node_a[nd]) +
+        count_array_literals(node_b[nd]) +
+        count_array_literals(node_c[nd]) +
+        count_array_literals(node_next[nd]);
+}
+
 fn gen_function(f: int) -> void {
     local_names = [];
     local_types = [];
     let nparams: int = 0;
     let p: int = node_a[f];
     while (p >= 0) {
-        check_scalar(node_val[p], node_text[p]);
+        check_type(node_val[p], node_text[p]);
         add_local(node_text[p], node_val[p]);
         nparams = nparams + 1;
         p = node_next[p];
     }
     collect_locals(node_b[f]);
+    // One hidden temp per array literal in this function, so a
+    // literal nested in an element expression (len([1, 2])) cannot
+    // clobber the outer literal being built.
+    arr_tmp_next = len(local_names);
+    let ntmp: int = count_array_literals(node_b[f]);
+    let ti: int = 0;
+    while (ti < ntmp) {
+        push(local_names, "__arr_tmp");
+        push(local_types, 11);
+        ti = ti + 1;
+    }
     cur_ret = node_val[f];
-    check_scalar(cur_ret, node_text[f]);
+    check_type(cur_ret, node_text[f]);
     let sig: string = "  (func $" + node_text[f] + " (export " +
         chr(34) + node_text[f] + chr(34) + ")";
     let i: int = 0;
@@ -888,7 +985,7 @@ fn gen_function(f: int) -> void {
     emit(sig);
     i = nparams;
     while (i < len(local_names)) {
-        check_scalar(local_types[i], local_names[i]);
+        check_type(local_types[i], local_names[i]);
         emit("    (local i32)");
         i = i + 1;
     }
@@ -934,10 +1031,239 @@ fn global_init(g: int) -> int {
     return 0;
 }
 
+// Array runtime, emitted into every module (small, and games may
+// grow into arrays without a flag day). See header comment above.
+fn gen_runtime() -> void {
+    let lines: string[] = [
+        "  (; array runtime: header len/cap/data, i32 elements,",
+        "     bump heap 65536..262144 leaked by design; bounds/null",
+        "     trap mirrors the x86-64 runtime panic ;)",
+        "  (func $__alloc (param i32) (result i32)",
+        "    (local i32)",
+        "    local.get 0",
+        "    i32.const 0",
+        "    i32.lt_s",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    local.get 0",
+        "    i32.const 7",
+        "    i32.add",
+        "    i32.const -8",
+        "    i32.and",
+        "    local.set 0",
+        "    local.get 0",
+        "    i32.const 0",
+        "    i32.lt_s",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    global.get $__heap",
+        "    local.tee 1",
+        "    local.get 0",
+        "    i32.add",
+        "    global.set $__heap",
+        "    global.get $__heap",
+        "    i32.const 262144",
+        "    i32.gt_s",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    local.get 1",
+        "    return",
+        "  )",
+        "  (func $__arr_new (result i32)",
+        "    (local i32)",
+        "    i32.const 12",
+        "    call $__alloc",
+        "    local.set 0",
+        "    local.get 0",
+        "    i32.const 0",
+        "    i32.store",
+        "    local.get 0",
+        "    i32.const 4",
+        "    i32.add",
+        "    i32.const 8",
+        "    i32.store",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.const 32",
+        "    call $__alloc",
+        "    i32.store",
+        "    local.get 0",
+        "    return",
+        "  )",
+        "  (func $__arr_len (param i32) (result i32)",
+        "    local.get 0",
+        "    i32.eqz",
+        "    if (result i32)",
+        "    i32.const 0",
+        "    else",
+        "    local.get 0",
+        "    i32.load",
+        "    end",
+        "    return",
+        "  )",
+        "  (func $__arr_check (param i32 i32)",
+        "    local.get 0",
+        "    i32.eqz",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    local.get 1",
+        "    i32.const 0",
+        "    i32.lt_s",
+        "    local.get 1",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.ge_s",
+        "    i32.or",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    return",
+        "  )",
+        "  (func $__arr_get (param i32 i32) (result i32)",
+        "    local.get 0",
+        "    local.get 1",
+        "    call $__arr_check",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 1",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    i32.load",
+        "    return",
+        "  )",
+        "  (func $__arr_set (param i32 i32 i32)",
+        "    local.get 0",
+        "    local.get 1",
+        "    call $__arr_check",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 1",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    local.get 2",
+        "    i32.store",
+        "    return",
+        "  )",
+        "  (func $__arr_push (param i32 i32)",
+        "    (local i32 i32 i32)",
+        "    local.get 0",
+        "    i32.eqz",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    local.get 0",
+        "    i32.load",
+        "    local.get 0",
+        "    i32.const 4",
+        "    i32.add",
+        "    i32.load",
+        "    i32.ge_s",
+        "    if",
+        "    local.get 0",
+        "    i32.const 4",
+        "    i32.add",
+        "    i32.load",
+        "    i32.eqz",
+        "    if (result i32)",
+        "    i32.const 8",
+        "    else",
+        "    local.get 0",
+        "    i32.const 4",
+        "    i32.add",
+        "    i32.load",
+        "    i32.const 2",
+        "    i32.mul",
+        "    end",
+        "    local.set 3",
+        "    local.get 3",
+        "    i32.const 4",
+        "    i32.mul",
+        "    call $__alloc",
+        "    local.set 4",
+        "    i32.const 0",
+        "    local.set 2",
+        "    block",
+        "    loop",
+        "    local.get 2",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.ge_s",
+        "    br_if 1",
+        "    local.get 4",
+        "    local.get 2",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 2",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    i32.load",
+        "    i32.store",
+        "    local.get 2",
+        "    i32.const 1",
+        "    i32.add",
+        "    local.set 2",
+        "    br 0",
+        "    end",
+        "    end",
+        "    local.get 0",
+        "    i32.const 4",
+        "    i32.add",
+        "    local.get 3",
+        "    i32.store",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    local.get 4",
+        "    i32.store",
+        "    end",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    local.get 1",
+        "    i32.store",
+        "    local.get 0",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.const 1",
+        "    i32.add",
+        "    i32.store",
+        "    return",
+        "  )"
+    ];
+    let i: int = 0;
+    while (i < len(lines)) {
+        emit(lines[i]);
+        i = i + 1;
+    }
+}
+
 fn gen_program() -> void {
     let i: int = 0;
     while (i < len(global_list)) {
-        check_scalar(node_val[global_list[i]], node_text[global_list[i]]);
+        check_type(node_val[global_list[i]], node_text[global_list[i]]);
         push(global_names, node_text[global_list[i]]);
         push(global_types, node_val[global_list[i]]);
         i = i + 1;
@@ -979,7 +1305,9 @@ fn gen_program() -> void {
          " (func $timer_now_s (result i32)))");
     emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
          "timer_ms" + chr(34) + " (func $timer_ms (result i32)))");
-    emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 1)");
+    emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 4)");
+    emit("  (global $__heap (mut i32) (i32.const 65536))");
+    gen_runtime();
     i = 0;
     while (i < len(global_list)) {
         let g: int = global_list[i];
