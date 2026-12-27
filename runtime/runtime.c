@@ -324,6 +324,32 @@ long paw_array_remove(PawArray *a, long i) {
     a->len--;
     return v;
 }
+void paw_array_insert(PawArray *a, long i, long v) {
+    /* insert(arr, i, v) builtin: inserts v at i, shifting later
+     * elements right. i == len appends; null, negative and
+     * i > len panic like an array read, never UB. Growth reuses
+     * paw_array_push (overflow-checked doubling). */
+    if (!a) {
+        fprintf(stderr,
+                "pawlang: panic: array index %ld out of bounds "
+                "(len 0, null array) on insert\n",
+                i);
+        exit(1);
+    }
+    paw_array_check_live(a, "insert");
+    if (i < 0 || i > a->len) {
+        fprintf(stderr,
+                "pawlang: panic: array index %ld out of bounds "
+                "(len %ld) on insert\n",
+                i, a->len);
+        exit(1);
+    }
+    paw_array_push(a, 0);
+    if (i + 1 < a->len)
+        memmove(&a->data[i + 1], &a->data[i],
+                (size_t)(a->len - i - 1) * sizeof(long));
+    a->data[i] = v;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

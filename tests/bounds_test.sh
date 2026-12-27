@@ -82,7 +82,10 @@ for spec in \
   "pop_null|pawlang: panic: pop on null array" \
   "remove_oob|pawlang: panic: array index 3 out of bounds (len 3) on remove" \
   "remove_negative|pawlang: panic: array index -1 out of bounds (len 3) on remove" \
-  "remove_null|pawlang: panic: array index 0 out of bounds (len 0, null array) on remove"
+  "remove_null|pawlang: panic: array index 0 out of bounds (len 0, null array) on remove" \
+  "insert_oob|pawlang: panic: array index 4 out of bounds (len 3) on insert" \
+  "insert_negative|pawlang: panic: array index -1 out of bounds (len 3) on insert" \
+  "insert_null|pawlang: panic: array index 0 out of bounds (len 0, null array) on insert"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

@@ -198,6 +198,7 @@ fn builtin_doc(w: string) -> string {
     if (w == "push") { return "push(arr, value) - append to a dynamic array"; }
     if (w == "pop") { return "pop(arr) - remove and return the last element"; }
     if (w == "remove") { return "remove(arr, i) - remove and return element i, shifting left"; }
+    if (w == "insert") { return "insert(arr, i, value) - insert at i (0..len), shifting right"; }
     if (w == "char_at") { return "char_at(s: string, i: int) -> int - byte at index"; }
     if (w == "substr") { return "substr(s: string, start: int, len: int) -> string"; }
     if (w == "chr") { return "chr(c: int) -> string - one-byte string"; }
@@ -451,7 +452,7 @@ fn completion_items(text: string) -> string {
     let count: int = 0;
     let words: string[] = ["fn", "let", "if", "else", "while", "return",
         "true", "false", "int", "string", "bool", "void",
-        "print", "say", "task", "spawn", "len", "push", "pop", "remove",
+        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert",
         "char_at",
         "substr", "chr", "int_to_str", "str_to_int", "read_file",
         "write_file", "read_line", "read_bytes", "stdin_eof",

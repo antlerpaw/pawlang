@@ -1,0 +1,7 @@
+let g: int[];
+
+fn main() -> int {
+    insert(g, 0, 40);
+    print("should-not-reach");
+    return 0;
+}

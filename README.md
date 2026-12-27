@@ -61,11 +61,20 @@ fn main() -> int {
   (removes and returns element `i`, shifting later elements
   left); both have the element type, so `pop`/`remove` on
   `string[]` is a `string` and on `int[][]` an `int[]`,
+  `insert(arr, i, value)` (inserts at `i`, shifting later
+  elements right; `i == len(arr)` appends, `i` outside
+  `0..len(arr)` or a null array panics),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
   `exec` (run a shell command, returns exit code), `getenv`.
 - `//` comments. One file per program (for now).
+- PL: `insert(arr, i, wartosc)` wstawia element pod indeksem
+  `i` (0..len, `i == len` dopisuje na koncu), przesuwajac
+  reszte w prawo; indeks poza zakresem albo pusta (null)
+  tablica konczy program panika, tak samo na x86-64 i wasm.
+- SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
+  i>len|null=panic/trap;native=wasm.
 
 ## Build and run
 
@@ -183,7 +192,9 @@ Checked, with a panic on violation:
   overflow-checked), `pop` from an empty or null array
   (`pawlang: panic: pop from empty array (len 0)`), `remove`
   with a negative, out-of-bounds or null-array index (same
-  index/length message, ending `on remove`), and `len`.
+  index/length message, ending `on remove`), `insert` with a
+  negative, past-the-end (`i > len`) or null-array index
+  (ending `on insert`; `i == len` appends), and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
   This is a behaviour change: `char_at` used to return 0.
@@ -240,8 +251,9 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove` (`pop`/`remove` return the element type;
-`remove` shifts left; empty/null/out-of-bounds traps) with
+`push`/`pop`/`remove`/`insert` (`pop`/`remove` return the
+element type; `remove` shifts left, `insert` shifts right and
+appends at `i == len`; empty/null/out-of-bounds traps) with
 doubling growth, row aliasing, array params/returns/globals, on
 a bump heap at 65536..262144 in linear
 memory (leaked by design, like the x86-64 runtime);
