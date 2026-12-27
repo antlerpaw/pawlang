@@ -498,8 +498,22 @@ fn parse_program() -> void {
 // like x86-64), write_stdout(s) with no newline. The host ABI is
 // two calls per string (env_len/env_copy, arg_len/arg_copy): the
 // module allocates len+1 on its heap, the host copies exactly len
-// bytes, the module writes the NUL. Still dying loudly here, not
-// faked: file/exec/read_line/read_bytes/stdin_eof builtins.
+// bytes, the module writes the NUL. Stdin builtins work the same
+// way, imported only when used: read_line() -> string,
+// read_bytes(n) -> string, stdin_eof() -> bool, with x86-64
+// semantics (read_line strips trailing CR/LF, an empty line is ""
+// without EOF, EOF is "" with stdin_eof() true, read_bytes stops
+// short only at EOF and then sets it, read_bytes(0) is "" and does
+// not touch EOF, a negative count traps before the host is called,
+// mirroring the native panic). Because reading consumes input, the
+// host ABI is stdin_read_line_len()/stdin_read_bytes_len(n), which
+// consume and stash the bytes and return their length, then
+// stdin_copy(dst) copies the stash into the module allocation and
+// stdin_eof() reports the flag. The wrappers validate the length
+// the host returns (negative, or over the requested count, traps
+// before any copy), so a lying host cannot write past the heap
+// allocation. Still dying loudly here, not faked: file/exec
+// builtins.
 
 let cur_ret: int;
 let lit_offsets: int[];
@@ -507,6 +521,9 @@ let arr_tmp_next: int;
 let use_getenv: bool;
 let use_args: bool;
 let use_write_stdout: bool;
+let use_read_line: bool;
+let use_read_bytes: bool;
+let use_stdin_eof: bool;
 
 fn emit(line: string) -> void {
     out_text = out_text + line + "\n";
@@ -584,7 +601,8 @@ fn is_host_builtin(n: string) -> bool {
            n == "char_at" || n == "substr" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
            n == "getenv" || n == "arg" || n == "arg_count" ||
-           n == "write_stdout";
+           n == "write_stdout" || n == "read_line" ||
+           n == "read_bytes" || n == "stdin_eof";
 }
 
 fn expr_type(e: int) -> int {
@@ -622,9 +640,11 @@ fn expr_type(e: int) -> int {
             n == "str_ptr" || n == "len" || n == "char_at" ||
             n == "str_to_int" || n == "arg_count") { return 1; }
         if (n == "substr" || n == "chr" || n == "int_to_str" ||
-            n == "getenv" || n == "arg") {
+            n == "getenv" || n == "arg" || n == "read_line" ||
+            n == "read_bytes") {
             return 2;
         }
+        if (n == "stdin_eof") { return 3; }
         if (n == "push") { return 0; }
         if (is_host_builtin(n)) { return 0; }
         let f: int = find_fn(n);
@@ -761,6 +781,18 @@ fn gen_call(e: int) -> void {
     }
     if (n == "arg_count") {
         emit("    call $arg_count");
+        return;
+    }
+    if (n == "read_line" || n == "stdin_eof") {
+        emit("    call $__" + n);
+        return;
+    }
+    if (n == "read_bytes") {
+        if (node_a[e] < 0) {
+            die("wasm backend: read_bytes(n) needs a count");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__read_bytes");
         return;
     }
     if (n == "fb_pixel" || n == "fb_clear" || n == "key_poll" ||
@@ -1132,6 +1164,10 @@ fn gen_runtime() -> void {
         "    local.get 0",
         "    i32.const 0",
         "    i32.lt_s",
+        "    local.get 0",
+        "    i32.const 196608",
+        "    i32.gt_s",
+        "    i32.or",
         "    if",
         "    unreachable",
         "    end",
@@ -1763,6 +1799,9 @@ fn scan_host_builtins() -> void {
     use_getenv = false;
     use_args = false;
     use_write_stdout = false;
+    use_read_line = false;
+    use_read_bytes = false;
+    use_stdin_eof = false;
     let i: int = 0;
     while (i < len(node_kind)) {
         if (node_kind[i] == 14) {
@@ -1772,6 +1811,13 @@ fn scan_host_builtins() -> void {
             }
             if (node_text[i] == "write_stdout") {
                 use_write_stdout = true;
+            }
+            if (node_text[i] == "read_line") { use_read_line = true; }
+            if (node_text[i] == "read_bytes") {
+                use_read_bytes = true;
+            }
+            if (node_text[i] == "stdin_eof") {
+                use_stdin_eof = true;
             }
         }
         i = i + 1;
@@ -1863,6 +1909,94 @@ fn gen_host_runtime() -> void {
         let i: int = 0;
         while (i < len(lines)) { emit(lines[i]); i = i + 1; }
     }
+    if (use_read_line) {
+        let lines: string[] = [
+            "  (func $__read_line (result i32)",
+            "    (local i32 i32)",
+            "    call $stdin_read_line_len",
+            "    local.set 0",
+            "    local.get 0",
+            "    i32.const 0",
+            "    i32.lt_s",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 0",
+            "    i32.const 1",
+            "    i32.add",
+            "    call $__alloc",
+            "    local.set 1",
+            "    local.get 1",
+            "    call $stdin_copy",
+            "    local.get 1",
+            "    local.get 0",
+            "    i32.add",
+            "    i32.const 0",
+            "    i32.store8",
+            "    local.get 1",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
+    if (use_read_bytes) {
+        // Negative count traps before the host call, so no input
+        // is consumed, mirroring the native panic. A host length
+        // outside 0..count traps before the copy.
+        let lines: string[] = [
+            "  (func $__read_bytes (param i32) (result i32)",
+            "    (local i32 i32)",
+            "    local.get 0",
+            "    i32.const 0",
+            "    i32.lt_s",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 0",
+            "    call $stdin_read_bytes_len",
+            "    local.set 1",
+            "    local.get 1",
+            "    i32.const 0",
+            "    i32.lt_s",
+            "    local.get 1",
+            "    local.get 0",
+            "    i32.gt_s",
+            "    i32.or",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 1",
+            "    i32.const 1",
+            "    i32.add",
+            "    call $__alloc",
+            "    local.set 2",
+            "    local.get 2",
+            "    call $stdin_copy",
+            "    local.get 2",
+            "    local.get 1",
+            "    i32.add",
+            "    i32.const 0",
+            "    i32.store8",
+            "    local.get 2",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
+    if (use_stdin_eof) {
+        let lines: string[] = [
+            "  (func $__stdin_eof (result i32)",
+            "    call $stdin_eof",
+            "    i32.eqz",
+            "    i32.eqz",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
 }
 
 fn gen_program() -> void {
@@ -1939,6 +2073,26 @@ fn gen_program() -> void {
         emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
              "write_stdout" + chr(34) +
              " (func $write_stdout (param i32 i32)))");
+    }
+    if (use_read_line) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "stdin_read_line_len" + chr(34) +
+             " (func $stdin_read_line_len (result i32)))");
+    }
+    if (use_read_bytes) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "stdin_read_bytes_len" + chr(34) +
+             " (func $stdin_read_bytes_len (param i32) (result i32)))");
+    }
+    if (use_read_line || use_read_bytes) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "stdin_copy" + chr(34) +
+             " (func $stdin_copy (param i32)))");
+    }
+    if (use_stdin_eof) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "stdin_eof" + chr(34) +
+             " (func $stdin_eof (result i32)))");
     }
     emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 4)");
     emit("  (global $__heap (mut i32) (i32.const 65536))");

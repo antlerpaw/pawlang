@@ -1,0 +1,35 @@
+// stdin.paw - stdin parity probes for both backends.
+// Same source compiles with the x86-64 backend and pawc-wasm.
+// Feed both the exact bytes: hello paw\r\n\nabcXYZrest\ntail
+// (no trailing newline). read_line strips the CRLF, the empty
+// line is "" without EOF, read_bytes(0) is "" and leaves EOF
+// alone, the short final read_bytes sets EOF, and reads at EOF
+// stay "". See tests/wasm_stdin_parity.sh and tests/wasm_test.mjs.
+
+fn eof_int() -> int {
+    if (stdin_eof()) { return 1; }
+    return 0;
+}
+
+// Probe for the wasm test: a negative count traps (native panic)
+// before any input is consumed. Never called from main.
+fn neg_bytes() -> int {
+    return len(read_bytes(-1));
+}
+
+fn main() -> int {
+    print("stdin parity");
+    print(read_line());
+    print("[" + read_line() + "]");
+    print(eof_int());
+    print(read_bytes(3));
+    print("[" + read_bytes(0) + "]");
+    print(eof_int());
+    print(read_line());
+    print(read_bytes(10));
+    print(eof_int());
+    print("[" + read_line() + "]");
+    print(eof_int());
+    print(len(read_bytes(5)));
+    return 0;
+}

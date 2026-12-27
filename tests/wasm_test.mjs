@@ -16,7 +16,10 @@ function check(name, fn) {
 // Fixed fake clock: 2026-12-27 11:00 UTC = 12:00 Warsaw (CET).
 const FIXED_EPOCH_S = Date.UTC(2026, 11, 27, 11, 0, 0) / 1000;
 
-async function load(path, seed = 67) {
+const STDIN_INPUT = new TextEncoder().encode(
+  "hello paw\r\n\nabcXYZrest\ntail");
+
+async function load(path, seed = 67, envOverrides = {}) {
   const log = [];
   const raw = [];
   const hostEnv = { PAW_TEST_ENV: "orgia-67" };
@@ -26,6 +29,10 @@ async function load(path, seed = 67) {
   let state = seed;
   let memory = null;
   let nowMs = 0;
+  // Fake stdin mirroring runtime/runtime.c semantics.
+  let stdinPos = 0;
+  let stdinEof = false;
+  let stdinStash = new Uint8Array(0);
   const env = {
     print_i32: (v) => log.push(String(v)),
     print_str: (ptr, len) => {
@@ -61,6 +68,35 @@ async function load(path, seed = 67) {
         i >= 0 && i < hostArgv.length ? hostArgv[i] : ""), dst),
     write_stdout: (ptr, len) => raw.push(new TextDecoder().decode(
       new Uint8Array(memory.buffer, ptr, len))),
+    stdin_read_line_len: () => {
+      if (stdinPos >= STDIN_INPUT.length) {
+        stdinEof = true;
+        stdinStash = new Uint8Array(0);
+        return 0;
+      }
+      let end = STDIN_INPUT.indexOf(10, stdinPos);
+      if (end < 0) end = STDIN_INPUT.length;
+      let line = STDIN_INPUT.subarray(stdinPos, end);
+      stdinPos = end < STDIN_INPUT.length ? end + 1 : end;
+      while (line.length > 0 &&
+             (line[line.length - 1] === 13 ||
+              line[line.length - 1] === 10)) {
+        line = line.subarray(0, line.length - 1);
+      }
+      stdinStash = line;
+      return stdinStash.length;
+    },
+    stdin_read_bytes_len: (count) => {
+      const got = Math.min(count, STDIN_INPUT.length - stdinPos);
+      stdinStash = STDIN_INPUT.subarray(stdinPos, stdinPos + got);
+      stdinPos += got;
+      if (got < count) stdinEof = true;
+      return got;
+    },
+    stdin_copy: (dst) =>
+      new Uint8Array(memory.buffer).set(stdinStash, dst),
+    stdin_eof: () => (stdinEof ? 1 : 0),
+    ...envOverrides,
   };
   const { instance } = await WebAssembly.instantiate(
     readFileSync(path), { env });
@@ -442,6 +478,47 @@ check("env/arg imports only in modules that use them", () => {
   assert.ok(names("wasm/examples/hostenv.wasm").includes("arg_copy"));
   assert.ok(!names("templeos-paw/wasm/templeos.wasm")
     .includes("env_len"));
+  assert.equal(names("templeos-paw/wasm/templeos.wasm").length, 9);
+});
+
+// ---- stdin read_line/read_bytes/stdin_eof (stdin.paw) ----
+// Same source compiles on x86-64; tests/wasm_stdin_parity.sh
+// diffs native stdout against wasm stdout byte for byte on the
+// exact input bytes STDIN_INPUT above.
+const stdin = await load("wasm/examples/stdin.wasm");
+check("stdin main log matches x86-64 parity output", () => {
+  assert.equal(stdin.ex.main(), 0);
+  assert.deepEqual(stdin.log, ["stdin parity", "hello paw", "[]",
+    "0", "abc", "[]", "0", "XYZrest", "tail", "1", "[]", "1", "0"]);
+});
+const stdinNeg = await load("wasm/examples/stdin.wasm");
+check("read_bytes(-1) traps and consumes no input", () => {
+  assert.throws(() => stdinNeg.ex.neg_bytes(),
+    WebAssembly.RuntimeError);
+  assert.equal(stdinNeg.ex.main(), 0);
+  assert.equal(stdinNeg.log[1], "hello paw");
+});
+const stdinLyingBytes = await load("wasm/examples/stdin.wasm", 67, {
+  stdin_read_bytes_len: (count) => count + 1,
+});
+const stdinLyingLine = await load("wasm/examples/stdin.wasm", 67, {
+  stdin_read_line_len: () => -1,
+});
+check("host length outside bounds traps before any copy", () => {
+  assert.throws(() => stdinLyingBytes.ex.main(),
+    WebAssembly.RuntimeError);
+  assert.throws(() => stdinLyingLine.ex.main(),
+    WebAssembly.RuntimeError);
+});
+check("stdin imports only in modules that use them", () => {
+  const names = (path) => WebAssembly.Module.imports(
+    new WebAssembly.Module(readFileSync(path))).map((i) => i.name);
+  assert.ok(names("wasm/examples/stdin.wasm")
+    .includes("stdin_read_line_len"));
+  assert.ok(names("wasm/examples/stdin.wasm")
+    .includes("stdin_copy"));
+  assert.ok(!names("templeos-paw/wasm/templeos.wasm")
+    .includes("stdin_copy"));
   assert.equal(names("templeos-paw/wasm/templeos.wasm").length, 9);
 });
 

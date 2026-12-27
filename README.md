@@ -257,8 +257,18 @@ newline), via `env_len`/`env_copy`, `arg_len`/`arg_copy` and
 them, so older hosts keep loading the other modules. Parity
 proof: `wasm/examples/hostenv.paw` plus
 `sh tests/wasm_hostenv_parity.sh` with the same env var and argv
-on both backends. Still dying loudly: file, exec, `read_line`,
-`read_bytes` and `stdin_eof` builtins.
+on both backends. Stdin builtins work too: `read_line` (strips
+trailing CR/LF, an empty line is `""` without EOF), `read_bytes(n)`
+(short only at EOF, which it then sets; `read_bytes(0)` is `""`
+and leaves EOF alone; a negative count traps before the host is
+called, mirroring the native panic) and `stdin_eof`, via
+`stdin_read_line_len`/`stdin_read_bytes_len` (consume and stash),
+`stdin_copy` and `stdin_eof` host imports emitted only into
+modules that call them. The wrappers validate the host-returned
+length before copying, so a lying host cannot write past the heap
+allocation. Parity proof: `wasm/examples/stdin.paw` plus
+`sh tests/wasm_stdin_parity.sh` with identical stdin bytes on
+both backends. Still dying loudly: file and exec builtins.
 
 `wasm/stdlib.paw` is the PawLang scene stdlib games include:
 the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,

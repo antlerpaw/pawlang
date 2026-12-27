@@ -25,6 +25,7 @@ build_wasm wasm/examples/arrays.paw wasm/examples/arrays.wasm
 build_wasm wasm/examples/strings.paw wasm/examples/strings.wasm
 build_wasm wasm/examples/nested.paw wasm/examples/nested.wasm
 build_wasm wasm/examples/hostenv.paw wasm/examples/hostenv.wasm
+build_wasm wasm/examples/stdin.paw wasm/examples/stdin.wasm
 build_wasm templeos-paw/templeos.paw templeos-paw/wasm/templeos.wasm
 build_wasm templeos-paw/snake.paw templeos-paw/wasm/snake.wasm
 build_wasm templeos-paw/puppygirl.paw templeos-paw/wasm/puppygirl.wasm
