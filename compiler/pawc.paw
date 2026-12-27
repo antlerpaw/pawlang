@@ -573,7 +573,8 @@ fn expr_type(e: int) -> int {
             return 1;
         }
         if (n == "print" || n == "say" || n == "task" || n == "spawn" ||
-            n == "push" || n == "insert" || n == "write_stdout" || n == "exit") { return 0; }
+            n == "push" || n == "insert" || n == "reverse" ||
+            n == "write_stdout" || n == "exit") { return 0; }
         let f: int = find_fn(n);
         if (f >= 0) { return node_val[f]; }
         return 1;
@@ -631,6 +632,7 @@ fn gen_call(e: int) -> void {
     if (n == "pop") { sym = "paw_array_pop"; }
     if (n == "remove") { sym = "paw_array_remove"; }
     if (n == "insert") { sym = "paw_array_insert"; }
+    if (n == "reverse") { sym = "paw_array_reverse"; }
     if (n == "arg_count") { sym = "paw_arg_count"; }
     if (n == "arg") { sym = "paw_arg"; }
     if (n == "read_line") { sym = "paw_read_line"; }

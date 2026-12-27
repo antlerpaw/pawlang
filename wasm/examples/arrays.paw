@@ -215,6 +215,45 @@ fn insert_null() -> int {
     return len(fresh);
 }
 
+fn reverse_test() -> int {
+    let xs: int[] = [10, 20, 30, 40];
+    reverse(xs);
+    return xs[0] * 1000 + xs[3] * 10 + len(xs);
+}
+
+fn reverse_string() -> string {
+    let ws: string[] = ["antler", "paw", "labs"];
+    reverse(ws);
+    return ws[0] + "!" + ws[2];
+}
+
+fn reverse_bool() -> int {
+    let flags: bool[] = [true, false, false];
+    reverse(flags);
+    if (flags[0] == false && flags[2]) { return len(flags); }
+    return 0;
+}
+
+fn reverse_nested() -> int {
+    let rows: int[][] = [[1], [2, 3]];
+    reverse(rows);
+    return sum(rows[0]) * 10 + len(rows);
+}
+
+fn reverse_empty_single() -> int {
+    let xs: int[] = [];
+    reverse(xs);
+    push(xs, 7);
+    reverse(xs);
+    return xs[0] * 10 + len(xs);
+}
+
+fn reverse_null() -> int {
+    let fresh: int[];
+    reverse(fresh);
+    return len(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -240,5 +279,10 @@ fn main() -> int {
     print(insert_bool());
     print(insert_nested());
     print(insert_growth());
+    print(reverse_test());
+    print(reverse_string());
+    print(reverse_bool());
+    print(reverse_nested());
+    print(reverse_empty_single());
     return 0;
 }

@@ -350,6 +350,21 @@ void paw_array_insert(PawArray *a, long i, long v) {
                 (size_t)(a->len - i - 1) * sizeof(long));
     a->data[i] = v;
 }
+void paw_array_reverse(PawArray *a) {
+    /* reverse(arr) builtin: reverses in place, any element type
+     * (every element is one word). Empty and single-element
+     * arrays are no-ops; a null array panics like push/pop. */
+    paw_array_check_live(a, "reverse");
+    long i = 0;
+    long j = a->len - 1;
+    while (i < j) {
+        long tmp = a->data[i];
+        a->data[i] = a->data[j];
+        a->data[j] = tmp;
+        i++;
+        j--;
+    }
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

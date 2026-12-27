@@ -63,7 +63,9 @@ fn main() -> int {
   `string[]` is a `string` and on `int[][]` an `int[]`,
   `insert(arr, i, value)` (inserts at `i`, shifting later
   elements right; `i == len(arr)` appends, `i` outside
-  `0..len(arr)` or a null array panics),
+  `0..len(arr)` or a null array panics), `reverse(arr)`
+  (reverses in place, any element type; empty and
+  single-element arrays are no-ops, a null array panics),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -73,8 +75,11 @@ fn main() -> int {
   `i` (0..len, `i == len` dopisuje na koncu), przesuwajac
   reszte w prawo; indeks poza zakresem albo pusta (null)
   tablica konczy program panika, tak samo na x86-64 i wasm.
+  `reverse(arr)` odwraca tablice w miejscu (kazdy typ
+  elementu); pusta i jednoelementowa bez zmian, null panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
+  `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
 
 ## Build and run
 
@@ -194,7 +199,9 @@ Checked, with a panic on violation:
   with a negative, out-of-bounds or null-array index (same
   index/length message, ending `on remove`), `insert` with a
   negative, past-the-end (`i > len`) or null-array index
-  (ending `on insert`; `i == len` appends), and `len`.
+  (ending `on insert`; `i == len` appends), `reverse` on a
+  null array (`pawlang: panic: reverse on null array`; empty
+  and single-element arrays are no-ops), and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
   This is a behaviour change: `char_at` used to return 0.
@@ -251,9 +258,11 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert` (`pop`/`remove` return the
-element type; `remove` shifts left, `insert` shifts right and
-appends at `i == len`; empty/null/out-of-bounds traps) with
+`push`/`pop`/`remove`/`insert`/`reverse` (`pop`/`remove`
+return the element type; `remove` shifts left, `insert`
+shifts right and appends at `i == len`, `reverse` reverses
+in place with empty/single as no-ops; null/out-of-bounds
+traps) with
 doubling growth, row aliasing, array params/returns/globals, on
 a bump heap at 65536..262144 in linear
 memory (leaked by design, like the x86-64 runtime);

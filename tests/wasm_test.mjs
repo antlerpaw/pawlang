@@ -428,7 +428,7 @@ check("arrays main log matches x86-64 parity output", () => {
     "4950100", "491", "4", "17", "30", "30", "30", "2", "40",
     "20", "10", "1", "paw!1", "1", "121", "20", "3", "80", "10",
     "paw!2", "2", "122", "4", "100", "5506", "paw!3", "3", "43",
-    "1920"]);
+    "1920", "40104", "labs!antler", "3", "52", "71"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -458,6 +458,12 @@ check("insert shifts right, append at len, oob/negative/null traps", () => {
   assert.throws(() => arrays.ex.insert_oob(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.insert_negative(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.insert_null(), WebAssembly.RuntimeError);
+});
+check("reverse in place, empty/single ok, null traps", () => {
+  assert.equal(arrays.ex.reverse_bool(), 3);
+  assert.equal(arrays.ex.reverse_nested(), 52);
+  assert.equal(arrays.ex.reverse_empty_single(), 71);
+  assert.throws(() => arrays.ex.reverse_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

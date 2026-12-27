@@ -493,6 +493,7 @@ static int expr_type(Node *e) {
             return (e->a && expr_type(e->a) > 10) ? expr_type(e->a) - 10 : 1;
         if (!strcmp(n, "print") || !strcmp(n, "say") || !strcmp(n, "task") ||
             !strcmp(n, "spawn") || !strcmp(n, "push") || !strcmp(n, "insert") ||
+            !strcmp(n, "reverse") ||
             !strcmp(n, "write_stdout") || !strcmp(n, "exit")) return 0;
         Node *f = find_fn(n);
         return f ? (int)f->val : 1;
@@ -547,6 +548,7 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "pop")) sym = "paw_array_pop";
     else if (!strcmp(n, "remove")) sym = "paw_array_remove";
     else if (!strcmp(n, "insert")) sym = "paw_array_insert";
+    else if (!strcmp(n, "reverse")) sym = "paw_array_reverse";
     else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
     else if (!strcmp(n, "arg")) sym = "paw_arg";
     else if (!strcmp(n, "read_line")) sym = "paw_read_line";
