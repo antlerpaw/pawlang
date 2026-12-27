@@ -83,6 +83,14 @@ fn draw_rect(x: int, y: int, w: int, h: int, color: int) -> void {
 fn draw_cell(gx: int, gy: int, color: int) -> void {
     draw_rect(gx * 20 + 1, gy * 20 + 1, 18, 18, color);
 }
+// Ground paint (decor, cloud shade, pitch lines, storm): two strips
+// that never touch the cell center pixel. The 3D host samples the
+// center to decide voxels, so ground stays flat and only entities
+// (draw_cell) stand up.
+fn draw_ground_cell(gx: int, gy: int, color: int) -> void {
+    draw_rect(gx * 20 + 1, gy * 20 + 1, 18, 7, color);
+    draw_rect(gx * 20 + 1, gy * 20 + 12, 18, 7, color);
+}
 fn draw_disc(cx: int, cy: int, r: int, color: int) -> void {
     let dy: int = 0 - r;
     while (dy <= r) {
@@ -645,4 +653,71 @@ fn dd_render() -> void {
         }
         y = y + 1;
     }
+}
+
+// ---------- AAA gaming scene layer ----------
+// PawLang owns the scene, the host owns pixels: a game calls
+// scene_begin(tick), then scene_entity(kind, gx, gy, dir, variant)
+// for every modeled thing, then scene_end(). Records land in wasm
+// memory at 44000: header [magic, count, tick, shake, light, cam]
+// then 256 records of 5 i32 [kind, gx, gy, dir, variant]. The host
+// reads memory and renders hand-authored 3D models (puppygirl,
+// deer, snake, cars, fighters) with animation, lighting and
+// shadows. draw_cell stays as the 2D preview / no-WebGL fallback,
+// so logic, parity tests and TempleOS Paw never depend on models.
+// Kinds: 1 snake-head 2 snake-body 3 apple 4 puppygirl 5 deer
+// 6 bone 7 fighter 8 fighter-bot 9 wall 10 loot 11 car
+// 12 car-deer 13 ball 14 goal 15 heart 16 storm 17 boost-pad
+// 18 tree 19 rock 20 chest. Dir: 0 up 1 right 2 down 3 left.
+let scene_n: int = 0;
+fn scene_begin(tick: int) -> void {
+    scene_n = 0;
+    poke(44000, 1347175505); // "PAW1"
+    poke(44004, 0);
+    poke(44008, tick);
+    poke(44012, 0); // camera shake 0..255
+    poke(44016, 200); // key light warmth 0..255
+    poke(44020, 0); // camera focus gx,gy packed, 0 = board center
+}
+fn scene_shake(amount: int) -> void {
+    poke(44012, paw_clamp(amount, 0, 255));
+}
+fn scene_light(warmth: int) -> void {
+    poke(44016, paw_clamp(warmth, 0, 255));
+}
+fn scene_focus(gx: int, gy: int) -> void {
+    poke(44020, (gx + 1) * 64 + (gy + 1));
+}
+fn scene_entity(kind: int, gx: int, gy: int, dir: int,
+                variant: int) -> void {
+    if (scene_n >= 256) { return; }
+    if (gx < 0 || gx >= 32 || gy < 0 || gy >= 24) { return; }
+    let base: int = 44032 + scene_n * 20;
+    poke(base, kind);
+    poke(base + 4, gx);
+    poke(base + 8, gy);
+    poke(base + 12, dir);
+    poke(base + 16, variant);
+    scene_n = scene_n + 1;
+    poke(44004, scene_n);
+}
+fn scene_count() -> int { return scene_n; }
+fn scene_end() -> void { poke(44004, scene_n); }
+// Direction from a movement delta, for facing models.
+fn scene_dir(dx: int, dy: int) -> int {
+    if (dx > 0) { return 1; }
+    if (dx < 0) { return 3; }
+    if (dy > 0) { return 2; }
+    return 0;
+}
+// Juice: squash-and-stretch factor 0..255, ease helpers for hosts
+// and games that animate in PawLang instead of magic numbers.
+fn juice_squash(tick: int, period: int) -> int {
+    return 160 + pulse(tick, period) * 95 / 255;
+}
+fn ease_out_back(t: int, dur: int) -> int {
+    if (dur <= 0) { return 256; }
+    let p: int = paw_clamp(t, 0, dur) * 256 / dur;
+    let q: int = 256 - p;
+    return 256 - q * q * q / 65536 + p * q / 256;
 }

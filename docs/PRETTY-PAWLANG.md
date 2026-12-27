@@ -100,3 +100,29 @@ cloud shade maps headlessly - pretty is verified, not claimed.
    world-to-screen math in each game?
 4. Which mode gets the full pretty treatment next: Battle Royale
    zone ring + loot sparkle, or Rocket Paw boost trail particles?
+
+## AAA gaming scene layer (2026-12-27)
+
+Jan: PawLang games were ugly candy blocks, adapt the language for
+triple-A gaming. PawLang now owns the scene, the host owns pixels:
+
+- `scene_begin(tick)` / `scene_entity(kind, gx, gy, dir, variant)` /
+  `scene_end()` in `wasm/stdlib.paw` write up to 256 entity records
+  to wasm memory at 44000 (header: magic, count, tick, shake,
+  light warmth, camera focus).
+- Kinds: snake head/body, apple, puppygirl, deer, bone, fighter,
+  fighter-bot, wall, loot, car, car-deer, ball, goal, heart,
+  storm, boost-pad, tree, rock, chest.
+- `scene_focus`, `scene_light`, `scene_shake`, `scene_dir`,
+  `juice_squash`, `ease_out_back` are the camera/lighting/juice API.
+- The Pawverse host renders hand-authored modeled assets (no AI
+  graphics): puppygirl with ears/bow/collar/tail, antlered deer,
+  puppy-eared snake, cars with wheels/spoiler/headlights, fighters
+  with guns, chests, bones, apples, hearts, stadium goals.
+  Animation: walk swing, tail wag, bob, squash, wheel spin, ball
+  spin, position smoothing, facing. Lighting: ACES tone mapping,
+  sRGB, sun shadows, pink rim light, warm focus fill light.
+- `draw_cell` remains the 2D preview and no-WebGL fallback, so
+  logic and parity tests never depend on models. Honest gap: this
+  is an AAA-style scene API and modeled assets on a 32x24 grid,
+  not a literal AAA budget, skeletal rigs or PBR texture pipeline.
