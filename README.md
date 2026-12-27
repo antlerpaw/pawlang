@@ -268,7 +268,19 @@ modules that call them. The wrappers validate the host-returned
 length before copying, so a lying host cannot write past the heap
 allocation. Parity proof: `wasm/examples/stdin.paw` plus
 `sh tests/wasm_stdin_parity.sh` with identical stdin bytes on
-both backends. Still dying loudly: file and exec builtins.
+both backends. File and exec builtins work too: `read_file`
+(traps on a null path or any host read error, mirroring the
+native `exit(1)`), `write_file` (1 on a null path without
+calling the host, otherwise the host 0/1 normalized so no other
+code can be invented) and `exec` (null command reads as `""`;
+the result must be -1 or 0..255, anything else traps), via
+`file_read_len` (read and stash, -1 on error), `file_copy`,
+`file_write` and `exec` host imports emitted only into modules
+that call them. Parity proof: `wasm/examples/files.paw` plus
+`sh tests/wasm_files_parity.sh`, which diffs native against wasm
+stdout and the files both runs leave behind. That completes the
+native builtin set on wasm; a host that cannot do files/exec
+does not provide the imports and such modules fail to load.
 
 `wasm/stdlib.paw` is the PawLang scene stdlib games include:
 the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,

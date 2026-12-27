@@ -33,6 +33,13 @@ async function load(path, seed = 67, envOverrides = {}) {
   let stdinPos = 0;
   let stdinEof = false;
   let stdinStash = new Uint8Array(0);
+  // Fake filesystem + shell mirroring runtime/runtime.c: read
+  // error is -1, write is 0/1 (paths with a directory part fail,
+  // the fake has no directories), exec is the exit status and
+  // the printf redirect really creates the file in the fake FS.
+  const files = new Map();
+  const execCalls = [];
+  let fileStash = new Uint8Array(0);
   const env = {
     print_i32: (v) => log.push(String(v)),
     print_str: (ptr, len) => {
@@ -96,12 +103,46 @@ async function load(path, seed = 67, envOverrides = {}) {
     stdin_copy: (dst) =>
       new Uint8Array(memory.buffer).set(stdinStash, dst),
     stdin_eof: () => (stdinEof ? 1 : 0),
+    file_read_len: (ptr, len) => {
+      const path = new TextDecoder().decode(
+        new Uint8Array(memory.buffer, ptr, len));
+      if (!files.has(path)) {
+        fileStash = new Uint8Array(0);
+        return -1;
+      }
+      fileStash = new TextEncoder().encode(files.get(path));
+      return fileStash.length;
+    },
+    file_copy: (dst) =>
+      new Uint8Array(memory.buffer).set(fileStash, dst),
+    file_write: (pPtr, pLen, cPtr, cLen) => {
+      const path = new TextDecoder().decode(
+        new Uint8Array(memory.buffer, pPtr, pLen));
+      if (path === "" || path.includes("/")) return 1;
+      files.set(path, new TextDecoder().decode(
+        new Uint8Array(memory.buffer, cPtr, cLen)));
+      return 0;
+    },
+    exec: (ptr, len) => {
+      const cmd = new TextDecoder().decode(
+        new Uint8Array(memory.buffer, ptr, len));
+      execCalls.push(cmd);
+      if (cmd === "true" || cmd === "") return 0;
+      if (cmd === "false") return 1;
+      if (cmd === "exit 67") return 67;
+      if (cmd === "printf orgia-67 > paw-exec.txt") {
+        files.set("paw-exec.txt", "orgia-67");
+        return 0;
+      }
+      return 127;
+    },
     ...envOverrides,
   };
   const { instance } = await WebAssembly.instantiate(
     readFileSync(path), { env });
   memory = instance.exports.memory;
   return { ex: instance.exports, log, raw, pixels, beeps,
+           files, execCalls,
            memory: () => memory,
            advanceMs: (ms) => { nowMs += ms; } };
 }
@@ -519,6 +560,56 @@ check("stdin imports only in modules that use them", () => {
     .includes("stdin_copy"));
   assert.ok(!names("templeos-paw/wasm/templeos.wasm")
     .includes("stdin_copy"));
+  assert.equal(names("templeos-paw/wasm/templeos.wasm").length, 9);
+});
+
+// ---- files read_file/write_file/exec (files.paw) ----
+// Same source compiles on x86-64; tests/wasm_files_parity.sh
+// diffs native stdout and leftover files against wasm on a real
+// filesystem and shell. Here the fake FS/shell above mirror it.
+const filesEx = await load("wasm/examples/files.wasm");
+check("files main log matches x86-64 parity output", () => {
+  assert.equal(filesEx.ex.main(), 0);
+  assert.deepEqual(filesEx.log, ["files parity", "0",
+    "hello paw\nsecond", "16", "0", "[]", "1", "1", "0", "1",
+    "67", "0", "0", "orgia-67", "0", "orgia-67!"]);
+  assert.equal(filesEx.files.get("paw-out.txt"), "");
+  assert.equal(filesEx.files.get("paw-final.txt"), "orgia-67!");
+  assert.deepEqual(filesEx.execCalls, ["true", "false",
+    "exit 67", "", "printf orgia-67 > paw-exec.txt"]);
+});
+check("read_file missing/null traps, write_file null path is 1", () => {
+  assert.throws(() => filesEx.ex.read_missing(),
+    WebAssembly.RuntimeError);
+  assert.throws(() => filesEx.ex.read_null(),
+    WebAssembly.RuntimeError);
+  assert.equal(filesEx.ex.write_null_path(), 1);
+});
+const filesLyingRead = await load("wasm/examples/files.wasm", 67, {
+  file_read_len: () => 999999,
+});
+const filesLyingWrite = await load("wasm/examples/files.wasm", 67, {
+  file_write: () => 67,
+});
+const filesLyingExec = await load("wasm/examples/files.wasm", 67, {
+  exec: () => 999,
+});
+check("lying host: huge file length and bad exec code trap, " +
+      "write code normalized to 1", () => {
+  assert.throws(() => filesLyingRead.ex.read_missing(),
+    WebAssembly.RuntimeError);
+  assert.throws(() => filesLyingExec.ex.exec_probe(),
+    WebAssembly.RuntimeError);
+  assert.equal(filesLyingWrite.ex.write_probe(), 1);
+});
+check("file/exec imports only in modules that use them", () => {
+  const names = (path) => WebAssembly.Module.imports(
+    new WebAssembly.Module(readFileSync(path))).map((i) => i.name);
+  assert.ok(names("wasm/examples/files.wasm")
+    .includes("file_read_len"));
+  assert.ok(names("wasm/examples/files.wasm").includes("exec"));
+  assert.ok(!names("templeos-paw/wasm/templeos.wasm")
+    .includes("file_copy"));
   assert.equal(names("templeos-paw/wasm/templeos.wasm").length, 9);
 });
 

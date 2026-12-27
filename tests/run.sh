@@ -72,6 +72,7 @@ if command -v node >/dev/null 2>&1; then
   sh tests/wasm_nested_parity.sh
   sh tests/wasm_hostenv_parity.sh
   sh tests/wasm_stdin_parity.sh
+  sh tests/wasm_files_parity.sh
 fi
 
 echo "ALL TESTS PASSED"

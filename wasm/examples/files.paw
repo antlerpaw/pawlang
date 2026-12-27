@@ -1,0 +1,50 @@
+// files.paw - file/exec parity probes for both backends.
+// Same source compiles with the x86-64 backend and pawc-wasm.
+// Run both in an empty directory: main writes, truncates and
+// reads back paw-out.txt, fails to write into a missing
+// directory and to an empty path (both return 1, like native),
+// then execs true/false/exit 67/empty and a printf redirect
+// whose output file it reads back. See
+// tests/wasm_files_parity.sh and tests/wasm_test.mjs.
+
+let null_str: string;
+
+// Probes for the wasm test, never called from main: a missing
+// file and a null path trap (native exit(1)), a null write path
+// returns 1 without touching the host.
+fn read_missing() -> int {
+    return len(read_file("paw-missing-67.txt"));
+}
+fn read_null() -> int {
+    return len(read_file(null_str));
+}
+fn write_null_path() -> int {
+    return write_file(null_str, "x");
+}
+fn write_probe() -> int {
+    return write_file("probe.txt", "x");
+}
+fn exec_probe() -> int {
+    return exec("true");
+}
+
+fn main() -> int {
+    print("files parity");
+    print(write_file("paw-out.txt", "hello paw\nsecond"));
+    print(read_file("paw-out.txt"));
+    print(len(read_file("paw-out.txt")));
+    print(write_file("paw-out.txt", ""));
+    print("[" + read_file("paw-out.txt") + "]");
+    print(write_file("no-dir-67/paw.txt", "x"));
+    print(write_file("", "x"));
+    print(exec("true"));
+    print(exec("false"));
+    print(exec("exit 67"));
+    print(exec(""));
+    print(exec("printf orgia-67 > paw-exec.txt"));
+    print(read_file("paw-exec.txt"));
+    print(write_file("paw-final.txt",
+                     read_file("paw-exec.txt") + "!"));
+    print(read_file("paw-final.txt"));
+    return 0;
+}

@@ -512,8 +512,22 @@ fn parse_program() -> void {
 // stdin_eof() reports the flag. The wrappers validate the length
 // the host returns (negative, or over the requested count, traps
 // before any copy), so a lying host cannot write past the heap
-// allocation. Still dying loudly here, not faked: file/exec
-// builtins.
+// allocation. File/exec builtins work the same way, imported
+// only when used: read_file(path) -> string, write_file(path,
+// content) -> int, exec(cmd) -> int, with x86-64 semantics
+// (read_file traps on a null path or any host read error,
+// mirroring the native exit(1); write_file returns 1 on a null
+// path without calling the host and otherwise 0/1 from the host,
+// normalized so a lying host cannot invent other codes; exec
+// passes a null command as "" like the native runtime and its
+// result must be -1 or 0..255, anything else traps). The host
+// ABI is file_read_len(path_ptr, path_len), which reads and
+// stashes the whole file and returns its length or -1 on error,
+// then file_copy(dst) copies the stash; file_write(path_ptr,
+// path_len, content_ptr, content_len) and exec(cmd_ptr, cmd_len)
+// take pointer+length strings. That completes the native builtin
+// set on wasm; a host that cannot do files/exec simply does not
+// provide the imports and such modules fail to load, loudly.
 
 let cur_ret: int;
 let lit_offsets: int[];
@@ -524,6 +538,9 @@ let use_write_stdout: bool;
 let use_read_line: bool;
 let use_read_bytes: bool;
 let use_stdin_eof: bool;
+let use_read_file: bool;
+let use_write_file: bool;
+let use_exec: bool;
 
 fn emit(line: string) -> void {
     out_text = out_text + line + "\n";
@@ -602,7 +619,8 @@ fn is_host_builtin(n: string) -> bool {
            n == "int_to_str" || n == "str_to_int" ||
            n == "getenv" || n == "arg" || n == "arg_count" ||
            n == "write_stdout" || n == "read_line" ||
-           n == "read_bytes" || n == "stdin_eof";
+           n == "read_bytes" || n == "stdin_eof" ||
+           n == "read_file" || n == "write_file" || n == "exec";
 }
 
 fn expr_type(e: int) -> int {
@@ -638,10 +656,11 @@ fn expr_type(e: int) -> int {
             n == "peek8" || n == "timer_now_s" || n == "timer_ms" ||
             n == "shr_u" || n == "div_u" || n == "rem_u" ||
             n == "str_ptr" || n == "len" || n == "char_at" ||
-            n == "str_to_int" || n == "arg_count") { return 1; }
+            n == "str_to_int" || n == "arg_count" ||
+            n == "write_file" || n == "exec") { return 1; }
         if (n == "substr" || n == "chr" || n == "int_to_str" ||
             n == "getenv" || n == "arg" || n == "read_line" ||
-            n == "read_bytes") {
+            n == "read_bytes" || n == "read_file") {
             return 2;
         }
         if (n == "stdin_eof") { return 3; }
@@ -793,6 +812,26 @@ fn gen_call(e: int) -> void {
         }
         gen_expr(node_a[e]);
         emit("    call $__read_bytes");
+        return;
+    }
+    if (n == "read_file" || n == "exec") {
+        if (node_a[e] < 0 || expr_type(node_a[e]) != 2) {
+            die("wasm backend: " + n + " needs a string first");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__" + n);
+        return;
+    }
+    if (n == "write_file") {
+        if (node_a[e] < 0 || expr_type(node_a[e]) != 2 ||
+            node_next[node_a[e]] < 0 ||
+            expr_type(node_next[node_a[e]]) != 2) {
+            die("wasm backend: write_file(path, content) needs " +
+                "two strings");
+        }
+        gen_expr(node_a[e]);
+        gen_expr(node_next[node_a[e]]);
+        emit("    call $__write_file");
         return;
     }
     if (n == "fb_pixel" || n == "fb_clear" || n == "key_poll" ||
@@ -1802,6 +1841,9 @@ fn scan_host_builtins() -> void {
     use_read_line = false;
     use_read_bytes = false;
     use_stdin_eof = false;
+    use_read_file = false;
+    use_write_file = false;
+    use_exec = false;
     let i: int = 0;
     while (i < len(node_kind)) {
         if (node_kind[i] == 14) {
@@ -1819,6 +1861,11 @@ fn scan_host_builtins() -> void {
             if (node_text[i] == "stdin_eof") {
                 use_stdin_eof = true;
             }
+            if (node_text[i] == "read_file") { use_read_file = true; }
+            if (node_text[i] == "write_file") {
+                use_write_file = true;
+            }
+            if (node_text[i] == "exec") { use_exec = true; }
         }
         i = i + 1;
     }
@@ -1997,6 +2044,106 @@ fn gen_host_runtime() -> void {
         let i: int = 0;
         while (i < len(lines)) { emit(lines[i]); i = i + 1; }
     }
+    if (use_read_file) {
+        // Null path traps before the host call and a negative
+        // host length (read error, or a lying host) traps before
+        // any copy, mirroring the native exit(1) on both.
+        let lines: string[] = [
+            "  (func $__read_file (param i32) (result i32)",
+            "    (local i32 i32 i32)",
+            "    local.get 0",
+            "    i32.eqz",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 0",
+            "    call $__str_len",
+            "    local.set 1",
+            "    local.get 0",
+            "    local.get 1",
+            "    call $file_read_len",
+            "    local.set 2",
+            "    local.get 2",
+            "    i32.const 0",
+            "    i32.lt_s",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 2",
+            "    i32.const 1",
+            "    i32.add",
+            "    call $__alloc",
+            "    local.set 3",
+            "    local.get 3",
+            "    call $file_copy",
+            "    local.get 3",
+            "    local.get 2",
+            "    i32.add",
+            "    i32.const 0",
+            "    i32.store8",
+            "    local.get 3",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
+    if (use_write_file) {
+        // Null path returns 1 without the host call, like native.
+        // The host code is normalized to 0/1 (eqz twice), the only
+        // codes the native runtime returns.
+        let lines: string[] = [
+            "  (func $__write_file (param i32 i32) (result i32)",
+            "    local.get 0",
+            "    i32.eqz",
+            "    if",
+            "    i32.const 1",
+            "    return",
+            "    end",
+            "    local.get 0",
+            "    local.get 0",
+            "    call $__str_len",
+            "    local.get 1",
+            "    local.get 1",
+            "    call $__str_len",
+            "    call $file_write",
+            "    i32.eqz",
+            "    i32.eqz",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
+    if (use_exec) {
+        // Null command reads as "" (len 0), like native. A host
+        // result outside -1..255 traps: native returns -1 when
+        // system() itself fails, else the 0..255 exit status.
+        let lines: string[] = [
+            "  (func $__exec (param i32) (result i32)",
+            "    (local i32)",
+            "    local.get 0",
+            "    local.get 0",
+            "    call $__str_len",
+            "    call $exec",
+            "    local.set 1",
+            "    local.get 1",
+            "    i32.const -1",
+            "    i32.lt_s",
+            "    local.get 1",
+            "    i32.const 255",
+            "    i32.gt_s",
+            "    i32.or",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 1",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
 }
 
 fn gen_program() -> void {
@@ -2093,6 +2240,25 @@ fn gen_program() -> void {
         emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
              "stdin_eof" + chr(34) +
              " (func $stdin_eof (result i32)))");
+    }
+    if (use_read_file) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "file_read_len" + chr(34) +
+             " (func $file_read_len (param i32 i32) (result i32)))");
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "file_copy" + chr(34) +
+             " (func $file_copy (param i32)))");
+    }
+    if (use_write_file) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "file_write" + chr(34) +
+             " (func $file_write (param i32 i32 i32 i32) " +
+             "(result i32)))");
+    }
+    if (use_exec) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "exec" + chr(34) +
+             " (func $exec (param i32 i32) (result i32)))");
     }
     emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 4)");
     emit("  (global $__heap (mut i32) (i32.const 65536))");
