@@ -1,0 +1,974 @@
+// pawc-wasm.paw - PawLang to WebAssembly compiler, in PawLang.
+// Shares the lexer and parser with compiler/pawc.paw; the code
+// generator below emits WAT instead of x86-64 assembly.
+// No LLVM, no Emscripten, no transpiling PawLang to JavaScript.
+//
+// Type codes: 0 void, 1 int, 2 string, 3 bool, 11/12/13 arrays.
+// Node kinds: 0 fn, 1 param, 2 block, 3 let, 4 assign, 5 index-assign,
+// 6 if, 7 while, 8 return, 9 expr-stmt, 10 int, 11 string, 12 bool,
+// 13 var, 14 call, 15 index, 16 array, 17 binop, 18 unop.
+
+let src: string;
+let src_len: int;
+let tok_kind: int[];
+let tok_text: string[];
+let tok_val: int[];
+let tok_pos: int;
+let node_kind: int[];
+let node_val: int[];
+let node_text: string[];
+let node_a: int[];
+let node_b: int[];
+let node_c: int[];
+let node_next: int[];
+let fn_list: int[];
+let global_list: int[];
+let global_names: string[];
+let global_types: int[];
+let local_names: string[];
+let local_types: int[];
+let literals: string[];
+let out_text: string;
+let label_counter: int;
+let push_depth: int;
+
+fn die(msg: string) -> void {
+    print("pawc: error: " + msg);
+    exit(1);
+}
+
+fn init_globals() -> void {
+    tok_kind = [];
+    tok_text = [];
+    tok_val = [];
+    tok_pos = 0;
+    node_kind = [];
+    node_val = [];
+    node_text = [];
+    node_a = [];
+    node_b = [];
+    node_c = [];
+    node_next = [];
+    fn_list = [];
+    global_list = [];
+    global_names = [];
+    global_types = [];
+    local_names = [];
+    local_types = [];
+    literals = [];
+    out_text = "";
+    label_counter = 0;
+    push_depth = 0;
+}
+
+// ---------- lexer ----------
+fn is_alpha(c: int) -> bool {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+}
+fn is_digit(c: int) -> bool {
+    return c >= 48 && c <= 57;
+}
+fn add_tok(kind: int, text: string, val: int) -> void {
+    push(tok_kind, kind);
+    push(tok_text, text);
+    push(tok_val, val);
+}
+fn is_two_char_op(s: string) -> bool {
+    return s == "->" || s == "==" || s == "!=" || s == "<=" ||
+           s == ">=" || s == "&&" || s == "||";
+}
+fn is_sym_char(c: int) -> bool {
+    let syms: string = "(){}[];,=<>+-*/%!:";
+    let i: int = 0;
+    while (i < len(syms)) {
+        if (char_at(syms, i) == c) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn lex() -> void {
+    let i: int = 0;
+    while (i < src_len) {
+        let c: int = char_at(src, i);
+        if (c == 32 || c == 9 || c == 10 || c == 13) {
+            i = i + 1;
+        } else {
+            if (c == 47 && i + 1 < src_len && char_at(src, i + 1) == 47) {
+                while (i < src_len && char_at(src, i) != 10) {
+                    i = i + 1;
+                }
+            } else {
+                if (is_alpha(c)) {
+                    let start: int = i;
+                    while (i < src_len &&
+                           (is_alpha(char_at(src, i)) ||
+                            is_digit(char_at(src, i)))) {
+                        i = i + 1;
+                    }
+                    add_tok(1, substr(src, start, i - start), 0);
+                } else {
+                    if (is_digit(c)) {
+                        let v: int = 0;
+                        while (i < src_len && is_digit(char_at(src, i))) {
+                            v = v * 10 + char_at(src, i) - 48;
+                            i = i + 1;
+                        }
+                        add_tok(2, "", v);
+                    } else {
+                        if (c == 34) {
+                            i = i + 1;
+                            let text: string = "";
+                            while (i < src_len && char_at(src, i) != 34) {
+                                if (char_at(src, i) == 92 && i + 1 < src_len) {
+                                    i = i + 1;
+                                    let e: int = char_at(src, i);
+                                    if (e == 110) { text = text + chr(10); }
+                                    else {
+                                        if (e == 116) { text = text + chr(9); }
+                                        else {
+                                            if (e == 114) { text = text + chr(13); }
+                                            else { text = text + chr(e); }
+                                        }
+                                    }
+                                    i = i + 1;
+                                } else {
+                                    text = text + chr(char_at(src, i));
+                                    i = i + 1;
+                                }
+                            }
+                            if (i >= src_len) { die("unterminated string"); }
+                            i = i + 1;
+                            add_tok(3, text, 0);
+                        } else {
+                            let two: string = substr(src, i, 2);
+                            if (i + 1 < src_len && is_two_char_op(two)) {
+                                add_tok(4, two, 0);
+                                i = i + 2;
+                            } else {
+                                if (is_sym_char(c)) {
+                                    add_tok(4, chr(c), 0);
+                                    i = i + 1;
+                                } else {
+                                    die("unexpected character: " + chr(c));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    add_tok(0, "", 0);
+}
+
+// ---------- parser ----------
+fn peek_kind() -> int { return tok_kind[tok_pos]; }
+fn peek_text() -> string { return tok_text[tok_pos]; }
+fn advance() -> int {
+    let p: int = tok_pos;
+    tok_pos = tok_pos + 1;
+    return p;
+}
+fn is_sym(s: string) -> bool {
+    return peek_kind() == 4 && peek_text() == s;
+}
+fn accept_sym(s: string) -> bool {
+    if (is_sym(s)) {
+        tok_pos = tok_pos + 1;
+        return true;
+    }
+    return false;
+}
+fn expect_sym(s: string) -> void {
+    if (accept_sym(s) == false) {
+        die("expected symbol " + s + " got " + peek_text());
+    }
+}
+fn is_kw(s: string) -> bool {
+    return peek_kind() == 1 && peek_text() == s;
+}
+fn accept_kw(s: string) -> bool {
+    if (is_kw(s)) {
+        tok_pos = tok_pos + 1;
+        return true;
+    }
+    return false;
+}
+fn expect_ident() -> string {
+    if (peek_kind() != 1) {
+        die("expected identifier, got " + peek_text());
+    }
+    let name: string = peek_text();
+    tok_pos = tok_pos + 1;
+    return name;
+}
+fn node_new(kind: int) -> int {
+    push(node_kind, kind);
+    push(node_val, 0);
+    push(node_text, "");
+    push(node_a, -1);
+    push(node_b, -1);
+    push(node_c, -1);
+    push(node_next, -1);
+    return len(node_kind) - 1;
+}
+fn parse_type() -> int {
+    let t: string = expect_ident();
+    let base: int = -1;
+    if (t == "int") { base = 1; }
+    if (t == "string") { base = 2; }
+    if (t == "bool") { base = 3; }
+    if (t == "void") { base = 0; }
+    if (base == -1) { die("unknown type " + t); }
+    if (accept_sym("[")) {
+        expect_sym("]");
+        base = base + 10;
+    }
+    return base;
+}
+
+fn parse_expr() -> int { return parse_prec(1); }
+fn op_prec(op: string) -> int {
+    if (op == "||") { return 1; }
+    if (op == "&&") { return 2; }
+    if (op == "==" || op == "!=") { return 3; }
+    if (op == "<" || op == "<=" || op == ">" || op == ">=") { return 4; }
+    if (op == "+" || op == "-") { return 5; }
+    if (op == "*" || op == "/" || op == "%") { return 6; }
+    return 0;
+}
+fn parse_prec(min_prec: int) -> int {
+    let left: int = parse_unary();
+    let done: bool = false;
+    while (done == false) {
+        let prec: int = 0;
+        if (peek_kind() == 4) { prec = op_prec(peek_text()); }
+        if (prec < min_prec || prec == 0) {
+            done = true;
+        } else {
+            let op: string = peek_text();
+            tok_pos = tok_pos + 1;
+            let right: int = parse_prec(prec + 1);
+            let nd: int = node_new(17);
+            node_text[nd] = op;
+            node_a[nd] = left;
+            node_b[nd] = right;
+            left = nd;
+        }
+    }
+    return left;
+}
+fn parse_unary() -> int {
+    if (is_sym("-") || is_sym("!")) {
+        let op: string = peek_text();
+        tok_pos = tok_pos + 1;
+        let nd: int = node_new(18);
+        node_text[nd] = op;
+        node_a[nd] = parse_unary();
+        return nd;
+    }
+    return parse_postfix();
+}
+fn parse_postfix() -> int {
+    let e: int = parse_primary();
+    while (accept_sym("[")) {
+        let nd: int = node_new(15);
+        node_a[nd] = e;
+        node_b[nd] = parse_expr();
+        expect_sym("]");
+        e = nd;
+    }
+    return e;
+}
+fn parse_primary() -> int {
+    if (peek_kind() == 2) {
+        let nd: int = node_new(10);
+        node_val[nd] = tok_val[tok_pos];
+        tok_pos = tok_pos + 1;
+        return nd;
+    }
+    if (peek_kind() == 3) {
+        let nd: int = node_new(11);
+        node_text[nd] = peek_text();
+        tok_pos = tok_pos + 1;
+        return nd;
+    }
+    if (is_kw("true") || is_kw("false")) {
+        let nd: int = node_new(12);
+        if (is_kw("true")) { node_val[nd] = 1; }
+        tok_pos = tok_pos + 1;
+        return nd;
+    }
+    if (accept_sym("(")) {
+        let e: int = parse_expr();
+        expect_sym(")");
+        return e;
+    }
+    if (accept_sym("[")) {
+        let nd: int = node_new(16);
+        let tail: int = -1;
+        if (is_sym("]") == false) {
+            let more: bool = true;
+            while (more) {
+                let el: int = parse_expr();
+                if (tail == -1) { node_a[nd] = el; }
+                else { node_next[tail] = el; }
+                tail = el;
+                more = accept_sym(",");
+            }
+        }
+        expect_sym("]");
+        return nd;
+    }
+    if (peek_kind() == 1) {
+        let name: string = expect_ident();
+        if (accept_sym("(")) {
+            let nd: int = node_new(14);
+            node_text[nd] = name;
+            let tail: int = -1;
+            if (is_sym(")") == false) {
+                let more: bool = true;
+                while (more) {
+                    let arg_node: int = parse_expr();
+                    if (tail == -1) { node_a[nd] = arg_node; }
+                    else { node_next[tail] = arg_node; }
+                    tail = arg_node;
+                    more = accept_sym(",");
+                }
+            }
+            expect_sym(")");
+            return nd;
+        }
+        let nd: int = node_new(13);
+        node_text[nd] = name;
+        return nd;
+    }
+    die("unexpected token in expression: " + peek_text());
+    return -1;
+}
+
+fn parse_stmt() -> int {
+    if (accept_kw("let")) {
+        let nd: int = node_new(3);
+        node_text[nd] = expect_ident();
+        expect_sym(":");
+        node_val[nd] = parse_type();
+        if (accept_sym("=")) { node_a[nd] = parse_expr(); }
+        expect_sym(";");
+        return nd;
+    }
+    if (accept_kw("if")) {
+        let nd: int = node_new(6);
+        expect_sym("(");
+        node_a[nd] = parse_expr();
+        expect_sym(")");
+        node_b[nd] = parse_block();
+        if (accept_kw("else")) { node_c[nd] = parse_block(); }
+        return nd;
+    }
+    if (accept_kw("while")) {
+        let nd: int = node_new(7);
+        expect_sym("(");
+        node_a[nd] = parse_expr();
+        expect_sym(")");
+        node_b[nd] = parse_block();
+        return nd;
+    }
+    if (accept_kw("return")) {
+        let nd: int = node_new(8);
+        if (is_sym(";") == false) { node_a[nd] = parse_expr(); }
+        expect_sym(";");
+        return nd;
+    }
+    if (is_sym("{")) { return parse_block(); }
+    let e: int = parse_expr();
+    if (accept_sym("=")) {
+        if (node_kind[e] == 13) {
+            let nd: int = node_new(4);
+            node_text[nd] = node_text[e];
+            node_a[nd] = parse_expr();
+            expect_sym(";");
+            return nd;
+        }
+        if (node_kind[e] == 15) {
+            let nd: int = node_new(5);
+            node_a[nd] = node_a[e];
+            node_b[nd] = node_b[e];
+            node_c[nd] = parse_expr();
+            expect_sym(";");
+            return nd;
+        }
+        die("invalid assignment target");
+    }
+    expect_sym(";");
+    let nd: int = node_new(9);
+    node_a[nd] = e;
+    return nd;
+}
+fn parse_block() -> int {
+    expect_sym("{");
+    let nd: int = node_new(2);
+    let tail: int = -1;
+    while (is_sym("}") == false) {
+        if (peek_kind() == 0) { die("unterminated block"); }
+        let st: int = parse_stmt();
+        if (tail == -1) { node_a[nd] = st; }
+        else { node_next[tail] = st; }
+        tail = st;
+    }
+    expect_sym("}");
+    return nd;
+}
+fn parse_program() -> void {
+    while (peek_kind() != 0) {
+        if (accept_kw("fn")) {
+            let nd: int = node_new(0);
+            node_text[nd] = expect_ident();
+            expect_sym("(");
+            let tail: int = -1;
+            if (is_sym(")") == false) {
+                let more: bool = true;
+                while (more) {
+                    let p: int = node_new(1);
+                    node_text[p] = expect_ident();
+                    expect_sym(":");
+                    node_val[p] = parse_type();
+                    if (tail == -1) { node_a[nd] = p; }
+                    else { node_next[tail] = p; }
+                    tail = p;
+                    more = accept_sym(",");
+                }
+            }
+            expect_sym(")");
+            node_val[nd] = 0;
+            if (accept_sym("->")) { node_val[nd] = parse_type(); }
+            node_b[nd] = parse_block();
+            push(fn_list, nd);
+        } else {
+            if (is_kw("let")) {
+                push(global_list, parse_stmt());
+            } else {
+                die("expected fn or let at top level, got " + peek_text());
+            }
+        }
+    }
+}
+
+// ---------- code generation (WebAssembly text, WAT) ----------
+// PawLang -> WAT, assembled to .wasm by wasm/wat2wasm.mjs (original,
+// no LLVM, no Emscripten). Supported subset, honestly: int and bool
+// values (i32), locals, globals, if/else, while, recursion, calls,
+// string literals only as print/say/task/spawn arguments (stored in
+// linear memory, passed to the host as ptr+len), and host builtins
+// fb_pixel, fb_clear, key_poll, rand_below, peek, poke.
+// Arrays, string variables and string concatenation die loudly here
+// until the byte-string runtime lands; they are not faked.
+
+let cur_ret: int;
+let lit_offsets: int[];
+
+fn emit(line: string) -> void {
+    out_text = out_text + line + "\n";
+}
+
+fn literal_index(s: string) -> int {
+    let i: int = 0;
+    while (i < len(literals)) {
+        if (literals[i] == s) { return i; }
+        i = i + 1;
+    }
+    push(literals, s);
+    return len(literals) - 1;
+}
+
+fn collect_literals(nd: int) -> void {
+    if (nd < 0) { return; }
+    if (node_kind[nd] == 11) {
+        let unused: int = literal_index(node_text[nd]);
+    }
+    collect_literals(node_a[nd]);
+    collect_literals(node_b[nd]);
+    collect_literals(node_c[nd]);
+    collect_literals(node_next[nd]);
+}
+
+fn find_fn(name: string) -> int {
+    let i: int = 0;
+    while (i < len(fn_list)) {
+        if (node_text[fn_list[i]] == name) { return fn_list[i]; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn find_local(name: string) -> int {
+    let i: int = 0;
+    while (i < len(local_names)) {
+        if (local_names[i] == name) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn find_global(name: string) -> int {
+    let i: int = 0;
+    while (i < len(global_names)) {
+        if (global_names[i] == name) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn var_type(name: string) -> int {
+    let li: int = find_local(name);
+    if (li >= 0) { return local_types[li]; }
+    let gi: int = find_global(name);
+    if (gi >= 0) { return global_types[gi]; }
+    return 1;
+}
+
+fn is_comparison(op: string) -> bool {
+    return op == "==" || op == "!=" || op == "<" || op == "<=" ||
+           op == ">" || op == ">=" || op == "&&" || op == "||";
+}
+
+fn is_host_builtin(n: string) -> bool {
+    return n == "print" || n == "say" || n == "task" || n == "spawn" ||
+           n == "fb_pixel" || n == "fb_clear" || n == "key_poll" ||
+           n == "rand_below" || n == "peek" || n == "poke" ||
+           n == "len" || n == "exit";
+}
+
+fn expr_type(e: int) -> int {
+    let k: int = node_kind[e];
+    if (k == 10) { return 1; }
+    if (k == 11) { return 2; }
+    if (k == 12) { return 3; }
+    if (k == 13) { return var_type(node_text[e]); }
+    if (k == 18) {
+        if (node_text[e] == "!") { return 3; }
+        return 1;
+    }
+    if (k == 17) {
+        if (is_comparison(node_text[e])) { return 3; }
+        return 1;
+    }
+    if (k == 14) {
+        let n: string = node_text[e];
+        if (n == "key_poll" || n == "rand_below" || n == "peek" ||
+            n == "len") { return 1; }
+        if (is_host_builtin(n)) { return 0; }
+        let f: int = find_fn(n);
+        if (f >= 0) { return node_val[f]; }
+        return 1;
+    }
+    return 1;
+}
+
+fn check_scalar(ty: int, what: string) -> void {
+    if (ty != 0 && ty != 1 && ty != 3) {
+        die("wasm backend: only int/bool/void supported for " + what);
+    }
+}
+
+fn gen_args(args: int) -> void {
+    let a: int = args;
+    while (a >= 0) {
+        gen_expr(a);
+        a = node_next[a];
+    }
+}
+
+fn gen_print_string(arg: int) -> void {
+    if (arg < 0 || node_kind[arg] != 11) {
+        die("wasm backend: print/say of a string needs a string literal");
+    }
+    let idx: int = literal_index(node_text[arg]);
+    emit("    i32.const " + int_to_str(lit_offsets[idx]));
+    emit("    i32.const " + int_to_str(len(node_text[arg])));
+    emit("    call $print_str");
+}
+
+fn gen_call(e: int) -> void {
+    let n: string = node_text[e];
+    if (n == "print" || n == "say" || n == "task" || n == "spawn") {
+        if (node_a[e] >= 0 && expr_type(node_a[e]) == 2) {
+            gen_print_string(node_a[e]);
+        } else {
+            gen_args(node_a[e]);
+            emit("    call $print_i32");
+        }
+        return;
+    }
+    if (n == "len") {
+        if (node_a[e] < 0 || node_kind[node_a[e]] != 11) {
+            die("wasm backend: len() needs a string literal");
+        }
+        emit("    i32.const " + int_to_str(len(node_text[node_a[e]])));
+        return;
+    }
+    if (n == "peek") {
+        gen_args(node_a[e]);
+        emit("    i32.load");
+        return;
+    }
+    if (n == "poke") {
+        gen_args(node_a[e]);
+        emit("    i32.store");
+        return;
+    }
+    if (n == "exit") {
+        gen_args(node_a[e]);
+        emit("    drop");
+        emit("    unreachable");
+        return;
+    }
+    if (n == "fb_pixel" || n == "fb_clear" || n == "key_poll" ||
+        n == "rand_below") {
+        gen_args(node_a[e]);
+        emit("    call $" + n);
+        return;
+    }
+    if (find_fn(n) < 0) { die("unknown function " + n); }
+    gen_args(node_a[e]);
+    emit("    call $" + n);
+}
+
+fn gen_binop(e: int) -> void {
+    let op: string = node_text[e];
+    if (expr_type(node_a[e]) == 2 || expr_type(node_b[e]) == 2) {
+        die("wasm backend: string operators not supported yet");
+    }
+    if (op == "&&") {
+        gen_expr(node_a[e]);
+        emit("    if (result i32)");
+        gen_expr(node_b[e]);
+        emit("    i32.eqz");
+        emit("    i32.eqz");
+        emit("    else");
+        emit("    i32.const 0");
+        emit("    end");
+        return;
+    }
+    if (op == "||") {
+        gen_expr(node_a[e]);
+        emit("    if (result i32)");
+        emit("    i32.const 1");
+        emit("    else");
+        gen_expr(node_b[e]);
+        emit("    i32.eqz");
+        emit("    i32.eqz");
+        emit("    end");
+        return;
+    }
+    gen_expr(node_a[e]);
+    gen_expr(node_b[e]);
+    if (op == "+") { emit("    i32.add"); return; }
+    if (op == "-") { emit("    i32.sub"); return; }
+    if (op == "*") { emit("    i32.mul"); return; }
+    if (op == "/") { emit("    i32.div_s"); return; }
+    if (op == "%") { emit("    i32.rem_s"); return; }
+    if (op == "==") { emit("    i32.eq"); return; }
+    if (op == "!=") { emit("    i32.ne"); return; }
+    if (op == "<") { emit("    i32.lt_s"); return; }
+    if (op == "<=") { emit("    i32.le_s"); return; }
+    if (op == ">") { emit("    i32.gt_s"); return; }
+    if (op == ">=") { emit("    i32.ge_s"); return; }
+    die("wasm backend: unknown operator " + op);
+}
+
+fn gen_expr(e: int) -> void {
+    let k: int = node_kind[e];
+    if (k == 10 || k == 12) {
+        emit("    i32.const " + int_to_str(node_val[e]));
+        return;
+    }
+    if (k == 11) {
+        die("wasm backend: string literal only as print/say argument");
+    }
+    if (k == 13) {
+        let li: int = find_local(node_text[e]);
+        if (li >= 0) {
+            emit("    local.get " + int_to_str(li));
+            return;
+        }
+        if (find_global(node_text[e]) >= 0) {
+            emit("    global.get $g_" + node_text[e]);
+            return;
+        }
+        die("unknown variable " + node_text[e]);
+    }
+    if (k == 14) {
+        gen_call(e);
+        return;
+    }
+    if (k == 18) {
+        if (node_text[e] == "-") {
+            emit("    i32.const 0");
+            gen_expr(node_a[e]);
+            emit("    i32.sub");
+        } else {
+            gen_expr(node_a[e]);
+            emit("    i32.eqz");
+        }
+        return;
+    }
+    if (k == 17) {
+        gen_binop(e);
+        return;
+    }
+    die("wasm backend: arrays and indexing not supported yet, use peek/poke");
+}
+
+fn store_var(name: string) -> void {
+    let li: int = find_local(name);
+    if (li >= 0) {
+        emit("    local.set " + int_to_str(li));
+        return;
+    }
+    if (find_global(name) >= 0) {
+        emit("    global.set $g_" + name);
+        return;
+    }
+    die("unknown variable " + name);
+}
+
+fn gen_stmt(s: int) -> void {
+    let k: int = node_kind[s];
+    if (k == 2) {
+        let st: int = node_a[s];
+        while (st >= 0) {
+            gen_stmt(st);
+            st = node_next[st];
+        }
+        return;
+    }
+    if (k == 3) {
+        check_scalar(node_val[s], node_text[s]);
+        if (node_a[s] >= 0) { gen_expr(node_a[s]); }
+        else { emit("    i32.const 0"); }
+        store_var(node_text[s]);
+        return;
+    }
+    if (k == 4) {
+        gen_expr(node_a[s]);
+        store_var(node_text[s]);
+        return;
+    }
+    if (k == 6) {
+        gen_expr(node_a[s]);
+        emit("    if");
+        gen_stmt(node_b[s]);
+        if (node_c[s] >= 0) {
+            emit("    else");
+            gen_stmt(node_c[s]);
+        }
+        emit("    end");
+        return;
+    }
+    if (k == 7) {
+        emit("    block");
+        emit("    loop");
+        gen_expr(node_a[s]);
+        emit("    i32.eqz");
+        emit("    br_if 1");
+        gen_stmt(node_b[s]);
+        emit("    br 0");
+        emit("    end");
+        emit("    end");
+        return;
+    }
+    if (k == 8) {
+        if (node_a[s] >= 0) { gen_expr(node_a[s]); }
+        else {
+            if (cur_ret != 0) { emit("    i32.const 0"); }
+        }
+        emit("    return");
+        return;
+    }
+    if (k == 9) {
+        gen_expr(node_a[s]);
+        if (expr_type(node_a[s]) != 0) { emit("    drop"); }
+        return;
+    }
+    die("wasm backend: cannot generate statement");
+}
+
+fn add_local(name: string, ty: int) -> void {
+    if (find_local(name) >= 0) { return; }
+    push(local_names, name);
+    push(local_types, ty);
+}
+
+fn collect_locals(nd: int) -> void {
+    if (nd < 0) { return; }
+    if (node_kind[nd] == 3) {
+        add_local(node_text[nd], node_val[nd]);
+    }
+    collect_locals(node_a[nd]);
+    collect_locals(node_b[nd]);
+    collect_locals(node_c[nd]);
+    collect_locals(node_next[nd]);
+}
+
+fn gen_function(f: int) -> void {
+    local_names = [];
+    local_types = [];
+    let nparams: int = 0;
+    let p: int = node_a[f];
+    while (p >= 0) {
+        check_scalar(node_val[p], node_text[p]);
+        add_local(node_text[p], node_val[p]);
+        nparams = nparams + 1;
+        p = node_next[p];
+    }
+    collect_locals(node_b[f]);
+    cur_ret = node_val[f];
+    check_scalar(cur_ret, node_text[f]);
+    let sig: string = "  (func $" + node_text[f] + " (export " +
+        chr(34) + node_text[f] + chr(34) + ")";
+    let i: int = 0;
+    while (i < nparams) {
+        sig = sig + " (param i32)";
+        i = i + 1;
+    }
+    if (cur_ret != 0) { sig = sig + " (result i32)"; }
+    emit(sig);
+    i = nparams;
+    while (i < len(local_names)) {
+        check_scalar(local_types[i], local_names[i]);
+        emit("    (local i32)");
+        i = i + 1;
+    }
+    gen_stmt(node_b[f]);
+    if (cur_ret != 0) { emit("    i32.const 0"); }
+    emit("  )");
+}
+
+fn escape_wat(s: string) -> string {
+    let result: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c == 34) { result = result + chr(92) + chr(34); }
+        else {
+            if (c == 92) { result = result + chr(92) + chr(92); }
+            else {
+                if (c < 32 || c >= 127) {
+                    result = result + chr(92) +
+                        chr(48 + c / 16 + (c / 16) / 10 * 39) +
+                        chr(48 + c % 16 + (c % 16) / 10 * 39);
+                } else {
+                    result = result + chr(c);
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return result;
+}
+
+fn global_init(g: int) -> int {
+    if (node_a[g] < 0) { return 0; }
+    let init: int = node_a[g];
+    if (node_kind[init] == 10 || node_kind[init] == 12) {
+        return node_val[init];
+    }
+    if (node_kind[init] == 18 && node_kind[node_a[init]] == 10) {
+        return -node_val[node_a[init]];
+    }
+    die("wasm backend: global initializer must be a constant: " +
+        node_text[g]);
+    return 0;
+}
+
+fn gen_program() -> void {
+    let i: int = 0;
+    while (i < len(global_list)) {
+        check_scalar(node_val[global_list[i]], node_text[global_list[i]]);
+        push(global_names, node_text[global_list[i]]);
+        push(global_types, node_val[global_list[i]]);
+        i = i + 1;
+    }
+    if (find_fn("main") < 0) { die("no main function"); }
+    i = 0;
+    while (i < len(fn_list)) {
+        collect_literals(fn_list[i]);
+        i = i + 1;
+    }
+    lit_offsets = [];
+    let off: int = 1024;
+    i = 0;
+    while (i < len(literals)) {
+        push(lit_offsets, off);
+        off = off + len(literals[i]) + 1;
+        i = i + 1;
+    }
+    emit("(module");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "print_i32" + chr(34) + " (func $print_i32 (param i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "print_str" + chr(34) +
+         " (func $print_str (param i32 i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "fb_pixel" + chr(34) +
+         " (func $fb_pixel (param i32 i32 i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "fb_clear" + chr(34) + " (func $fb_clear (param i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "key_poll" + chr(34) + " (func $key_poll (result i32)))");
+    emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+         "rand_below" + chr(34) +
+         " (func $rand_below (param i32) (result i32)))");
+    emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 1)");
+    i = 0;
+    while (i < len(global_list)) {
+        let g: int = global_list[i];
+        emit("  (global $g_" + node_text[g] +
+             " (mut i32) (i32.const " +
+             int_to_str(global_init(g)) + "))");
+        i = i + 1;
+    }
+    i = 0;
+    while (i < len(fn_list)) {
+        gen_function(fn_list[i]);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < len(literals)) {
+        emit("  (data (i32.const " + int_to_str(lit_offsets[i]) + ") " +
+             chr(34) + escape_wat(literals[i]) + chr(34) + ")");
+        i = i + 1;
+    }
+    emit(")");
+}
+
+fn main() -> int {
+    if (arg_count() < 2) {
+        print("usage: pawc-wasm <input.paw> [-o output.wat]");
+        return 1;
+    }
+    if (arg(1) == "--help") {
+        print("pawc-wasm - PawLang to WebAssembly (WAT) compiler");
+        print("usage: pawc-wasm <input.paw> [-o output.wat]");
+        return 0;
+    }
+    if (arg(1) == "--version") {
+        print("pawc-wasm 0.1.0 (PawLang, WAT backend)");
+        return 0;
+    }
+    init_globals();
+    cur_ret = 0;
+    lit_offsets = [];
+    src = read_file(arg(1));
+    src_len = len(src);
+    lex();
+    parse_program();
+    gen_program();
+    if (arg_count() >= 4 && arg(2) == "-o") {
+        return write_file(arg(3), out_text);
+    }
+    write_stdout(out_text);
+    return 0;
+}

@@ -1,0 +1,30 @@
+// PawLang on WebAssembly: recursion, loops, globals, host print.
+let counter: int = 0;
+
+fn fib(n: int) -> int {
+    if (n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn bump(by: int) -> int {
+    counter = counter + by;
+    return counter;
+}
+
+fn sum_to(n: int) -> int {
+    let total: int = 0;
+    let i: int = 1;
+    while (i <= n && total >= 0) {
+        total = total + i;
+        i = i + 1;
+    }
+    return total;
+}
+
+fn main() -> int {
+    say("hello from PawLang wasm");
+    print(fib(15));
+    print(sum_to(100));
+    print(bump(40) + bump(2));
+    return fib(10);
+}

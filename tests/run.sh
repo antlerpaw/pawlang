@@ -63,4 +63,10 @@ python3 tests/lsp_test.py "$tmp/paw-lsp"
 echo "== bounds checking (runtime panics, not segfaults)"
 sh tests/bounds_test.sh "$tmp/pawc"
 
+if command -v node >/dev/null 2>&1; then
+  echo "== wasm backend + TempleOS Paw bundled games"
+  sh wasm/build.sh
+  node tests/wasm_test.mjs
+fi
+
 echo "ALL TESTS PASSED"

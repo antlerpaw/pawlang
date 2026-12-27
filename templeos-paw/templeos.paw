@@ -1,0 +1,61 @@
+// TempleOS Paw, rewritten in PawLang, compiled to WebAssembly.
+// The JS host only provides fb_pixel/fb_clear/print_str and keys.
+// No font renderer yet: text goes to the host log overlay, the
+// framebuffer draws the boot screen, border and the paw.
+// frame(tick, key) is called by the host every animation frame.
+// Keys: 1 = Snake, 2 = Puppygirl vs Jelenie (host switches module).
+
+let selected: int = 0;
+
+fn rect(x: int, y: int, w: int, h: int, color: int) -> void {
+    let yy: int = 0;
+    while (yy < h) {
+        let xx: int = 0;
+        while (xx < w) {
+            fb_pixel(x + xx, y + yy, color);
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}
+
+fn paw(cx: int, cy: int, color: int) -> void {
+    // Main pad plus four toes, honest rectangles, hand placed.
+    rect(cx - 40, cy + 10, 80, 55, color);
+    rect(cx - 85, cy - 35, 34, 48, color);
+    rect(cx - 38, cy - 58, 36, 52, color);
+    rect(cx + 12, cy - 58, 36, 52, color);
+    rect(cx + 56, cy - 35, 34, 48, color);
+}
+
+fn boot() -> void {
+    fb_clear(0);
+    rect(0, 0, 640, 8, 16711680);
+    rect(0, 472, 640, 8, 16711680);
+    rect(0, 0, 8, 480, 16711680);
+    rect(632, 0, 8, 480, 16711680);
+    say("TempleOS Paw - PawLang on wasm");
+    say("1 Snake 3D bundled, 2 Puppygirl vs Jelenie bundled");
+}
+
+fn frame(tick: int, key: int) -> int {
+    if (key == 49) { selected = 1; }
+    if (key == 50) { selected = 2; }
+    fb_clear(0);
+    rect(0, 0, 640, 8, 16711680);
+    rect(0, 472, 640, 8, 16711680);
+    rect(0, 0, 8, 480, 16711680);
+    rect(632, 0, 8, 480, 16711680);
+    let bob: int = (tick / 12) % 2;
+    paw(320, 210 + bob * 6, 16776960);
+    rect(170, 360, 130, 36, 255);
+    rect(340, 360, 130, 36, 65280);
+    if (selected == 1) { rect(170, 404, 130, 6, 16777215); }
+    if (selected == 2) { rect(340, 404, 130, 6, 16777215); }
+    return selected;
+}
+
+fn main() -> int {
+    boot();
+    return frame(0, 0);
+}

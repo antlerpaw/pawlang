@@ -212,9 +212,34 @@ compiles valid and out-of-bounds PawLang programs from
 and overflow-sized requests, and asserts exit code 1 with the
 exact panic message, so a segfault would fail the test.
 
+## WebAssembly backend and TempleOS Paw
+
+`wasm/pawc-wasm.paw` is a second code generator, written in
+PawLang, emitting WebAssembly text (WAT) instead of x86-64
+assembly. `wasm/wat2wasm.mjs` is a tiny original assembler for
+exactly that subset, so PawLang programs become real binary
+`.wasm`. No LLVM, no Emscripten, no transpiling to JavaScript.
+
+```sh
+sh wasm/build.sh
+node tests/wasm_test.mjs
+```
+
+Supported subset, honestly: int/bool (i32), locals, globals,
+if/else, while, recursion, string literals as print/say
+arguments, and host builtins `fb_pixel`, `fb_clear`, `key_poll`,
+`rand_below`, `peek`, `poke`. Arrays and string variables die
+loudly in this backend until the byte-string runtime lands.
+
+`templeos-paw/` is TempleOS Paw rewritten in PawLang on wasm,
+with Snake and Puppygirl vs Jelenie bundled as PawLang game
+cores; the browser host only provides framebuffer, keys, random
+and print. Plan and limits: `docs/WASM-TEMPLEOS-PLAN.md`.
+
 ## Limitations (honest list)
 
-- x86-64 Linux only; the code generator emits GAS assembly.
+- x86-64 Linux for the main backend (GAS assembly), plus the
+  WASM pilot backend above with its own honest subset.
 - No garbage collector; strings and arrays are leaked by design
   (fine for short-lived agent tools). Bounds checking is in, see
   Memory safety above for what is and is not checked.

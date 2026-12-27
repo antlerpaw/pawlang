@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TempleOS Paw - PawLang on WebAssembly</title>
+<style>
+  body { background: #111; color: #eee; font-family: monospace;
+         display: flex; flex-direction: column; align-items: center;
+         gap: 10px; margin: 16px; }
+  canvas { width: min(96vw, 640px); aspect-ratio: 4 / 3;
+           image-rendering: pixelated; background: #000;
+           border: 2px solid #f00; touch-action: none; }
+  button { font: inherit; padding: 8px 14px; cursor: pointer; }
+  #log { width: min(96vw, 640px); min-height: 3em; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>TempleOS Paw</h1>
+<p>PawLang compiled to WebAssembly. Bundled: Snake, Puppygirl vs Jelenie.
+Keys: 1 / 2 in TempleOS, arrows or WASD in games, swipe on phone.</p>
+<div>
+  <button data-app="templeos">TempleOS Paw</button>
+  <button data-app="snake">Snake</button>
+  <button data-app="puppygirl">Puppygirl vs Jelenie</button>
+</div>
+<canvas id="screen" width="640" height="480"></canvas>
+<div id="log"></div>
+<script>
+"use strict";
+// Thin host only: framebuffer, keys, random, print. All program
+// logic lives in the .paw sources compiled to wasm/*.wasm.
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+const img = ctx.createImageData(640, 480);
+const logEl = document.getElementById("log");
+let memory = null;
+let current = null;
+let appName = "templeos";
+let tick = 0;
+let pendingKey = 0;
+
+function setPixel(x, y, color) {
+  if (x < 0 || x >= 640 || y < 0 || y >= 480) return;
+  const o = (y * 640 + x) * 4;
+  img.data[o] = (color >> 16) & 255;
+  img.data[o + 1] = (color >> 8) & 255;
+  img.data[o + 2] = color & 255;
+  img.data[o + 3] = 255;
+}
+const env = {
+  print_i32: (v) => { logEl.textContent += v + "\n"; },
+  print_str: (ptr, len) => {
+    const bytes = new Uint8Array(memory.buffer, ptr, len);
+    logEl.textContent += new TextDecoder().decode(bytes) + "\n";
+  },
+  fb_pixel: setPixel,
+  fb_clear: (color) => {
+    for (let y = 0; y < 480; y++)
+      for (let x = 0; x < 640; x++) setPixel(x, y, color);
+  },
+  key_poll: () => pendingKey,
+  rand_below: (n) => Math.floor(Math.random() * n),
+};
+
+async function loadApp(name) {
+  appName = name;
+  tick = 0;
+  pendingKey = 0;
+  const res = await fetch("wasm/" + name + ".wasm");
+  const { instance } = await WebAssembly.instantiate(
+    await res.arrayBuffer(), { env });
+  memory = instance.exports.memory;
+  current = instance.exports;
+  current.main();
+}
+document.querySelectorAll("button[data-app]").forEach((b) => {
+  b.addEventListener("click", () => loadApp(b.dataset.app));
+});
+
+const KEYMAP = {
+  ArrowUp: 1, KeyW: 1, ArrowDown: 2, KeyS: 2,
+  ArrowLeft: 3, KeyA: 3, ArrowRight: 4, KeyD: 4,
+  Digit1: 49, Digit2: 50,
+};
+addEventListener("keydown", (e) => {
+  if (KEYMAP[e.code]) { pendingKey = KEYMAP[e.code]; e.preventDefault(); }
+});
+let touchStart = null;
+canvas.addEventListener("touchstart", (e) => {
+  touchStart = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+canvas.addEventListener("touchend", (e) => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart[0];
+  const dy = e.changedTouches[0].clientY - touchStart[1];
+  if (Math.abs(dx) > Math.abs(dy)) pendingKey = dx > 0 ? 4 : 3;
+  else pendingKey = dy > 0 ? 2 : 1;
+  touchStart = null;
+}, { passive: true });
+
+function loop() {
+  if (current && current.frame) {
+    const result = current.frame(tick, pendingKey);
+    if (appName === "templeos" && pendingKey === 49) loadApp("snake");
+    else if (appName === "templeos" && pendingKey === 50) loadApp("puppygirl");
+    else if (appName !== "templeos") {
+      logEl.dataset.score = result;
+    }
+    pendingKey = 0;
+    tick++;
+    ctx.putImageData(img, 0, 0);
+  }
+  requestAnimationFrame(loop);
+}
+loadApp("templeos").then(loop);
+</script>
+</body>
+</html>
