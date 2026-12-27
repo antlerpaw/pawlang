@@ -1,0 +1,7 @@
+let g: int[];
+
+fn main() -> int {
+    print(remove(g, 0));
+    print("should-not-reach");
+    return 0;
+}

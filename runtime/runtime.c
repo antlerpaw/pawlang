@@ -312,6 +312,18 @@ void paw_array_set(PawArray *a, long i, long v) {
     paw_array_check_index(a, i, "write");
     a->data[i] = v;
 }
+long paw_array_remove(PawArray *a, long i) {
+    /* remove(arr, i) builtin: removes and returns element i,
+     * shifting later elements left. Null, negative and
+     * out-of-bounds indices panic like an array read, never UB. */
+    paw_array_check_index(a, i, "remove");
+    long v = a->data[i];
+    if (i + 1 < a->len)
+        memmove(&a->data[i], &a->data[i + 1],
+                (size_t)(a->len - i - 1) * sizeof(long));
+    a->len--;
+    return v;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

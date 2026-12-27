@@ -121,6 +121,46 @@ fn pop_null() -> int {
     return pop(fresh);
 }
 
+fn remove_test() -> int {
+    let xs: int[] = [10, 20, 30, 40];
+    print(remove(xs, 1));
+    print(len(xs));
+    print(sum(xs));
+    return remove(xs, 0);
+}
+
+fn remove_string() -> string {
+    let ws: string[] = ["antler", "paw", "labs"];
+    return remove(ws, 1) + "!" + int_to_str(len(ws));
+}
+
+fn remove_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    if (remove(flags, 0)) { return len(flags); }
+    return 0;
+}
+
+fn remove_nested() -> int {
+    let rows: int[][] = [[1, 2], [3, 4, 5], [6]];
+    let row: int[] = remove(rows, 1);
+    return sum(row) * 10 + len(rows);
+}
+
+fn remove_oob() -> int {
+    let xs: int[] = [10, 20, 30];
+    return remove(xs, 3);
+}
+
+fn remove_negative() -> int {
+    let xs: int[] = [10, 20, 30];
+    return remove(xs, 0 - 1);
+}
+
+fn remove_null() -> int {
+    let fresh: int[];
+    return remove(fresh, 0);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -137,5 +177,9 @@ fn main() -> int {
     print(pop_string());
     print(pop_bool());
     print(pop_nested());
+    print(remove_test());
+    print(remove_string());
+    print(remove_bool());
+    print(remove_nested());
     return 0;
 }

@@ -489,7 +489,7 @@ static int expr_type(Node *e) {
             !strcmp(n, "arg") || !strcmp(n, "read_line") ||
             !strcmp(n, "read_bytes") || !strcmp(n, "getenv")) return 2;
         if (!strcmp(n, "stdin_eof")) return 3;
-        if (!strcmp(n, "pop"))
+        if (!strcmp(n, "pop") || !strcmp(n, "remove"))
             return (e->a && expr_type(e->a) > 10) ? expr_type(e->a) - 10 : 1;
         if (!strcmp(n, "print") || !strcmp(n, "say") || !strcmp(n, "task") ||
             !strcmp(n, "spawn") || !strcmp(n, "push") ||
@@ -545,6 +545,7 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "write_file")) sym = "paw_write_file";
     else if (!strcmp(n, "push")) sym = "paw_array_push";
     else if (!strcmp(n, "pop")) sym = "paw_array_pop";
+    else if (!strcmp(n, "remove")) sym = "paw_array_remove";
     else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
     else if (!strcmp(n, "arg")) sym = "paw_arg";
     else if (!strcmp(n, "read_line")) sym = "paw_read_line";

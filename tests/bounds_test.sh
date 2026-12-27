@@ -79,7 +79,10 @@ for spec in \
   "chr_oob|pawlang: panic: chr value 256 out of bounds (byte range 0..255)" \
   "read_bytes_negative|pawlang: panic: read_bytes count -1 out of bounds (must be >= 0)" \
   "pop_empty|pawlang: panic: pop from empty array (len 0)" \
-  "pop_null|pawlang: panic: pop on null array"
+  "pop_null|pawlang: panic: pop on null array" \
+  "remove_oob|pawlang: panic: array index 3 out of bounds (len 3) on remove" \
+  "remove_negative|pawlang: panic: array index -1 out of bounds (len 3) on remove" \
+  "remove_null|pawlang: panic: array index 0 out of bounds (len 0, null array) on remove"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then
