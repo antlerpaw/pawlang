@@ -44,6 +44,7 @@ async function load(path, seed = 67) {
     readFileSync(path), { env });
   memory = instance.exports.memory;
   return { ex: instance.exports, log, pixels, beeps,
+           memory: () => memory,
            advanceMs: (ms) => { nowMs += ms; } };
 }
 
@@ -359,6 +360,41 @@ check("string bounds trap like the x86-64 panic", () => {
   assert.throws(() => strings.ex.char_oob(), WebAssembly.RuntimeError);
   assert.throws(() => strings.ex.substr_oob(), WebAssembly.RuntimeError);
   assert.throws(() => strings.ex.chr_oob(), WebAssembly.RuntimeError);
+});
+
+// ---- nested arrays (wasm/examples/nested.paw) ----
+// Same source compiles on x86-64; tests/wasm_nested_parity.sh
+// diffs native stdout against this log byte for byte.
+const nested = await load("wasm/examples/nested.wasm");
+const nestedFresh = await load("wasm/examples/nested.wasm");
+check("nested main log matches x86-64 parity output", () => {
+  assert.equal(nested.ex.main(), 0);
+  assert.deepEqual(nested.log, ["nested parity", "0", "15", "210",
+    "84", "33", "283", "84", "antler paw! labs dao orgia:3", "c1",
+    "4", "39", "15", "1"]);
+});
+check("nested aliasing, empty rows, string[][] and bool[][]", () => {
+  assert.equal(nested.ex.alias_test(), 283);
+  assert.equal(nested.ex.empty_test(), 84);
+  // string return is a NUL-terminated pointer into linear memory
+  const ptr = nested.ex.words_test();
+  const bytes = new Uint8Array(nested.memory().buffer, ptr, 64);
+  const end = bytes.indexOf(0);
+  assert.equal(new TextDecoder().decode(bytes.subarray(0, end)),
+    "antler paw! labs dao orgia:3");
+  assert.equal(nested.ex.bool_test(), 4);
+  assert.equal(nested.ex.deep_test(), 39);
+  assert.equal(nested.ex.literal_clobber_test(), 15);
+});
+check("nested bounds trap at every level like the panic", () => {
+  // fresh instance: global int[][] is still null, len 0
+  assert.equal(nestedFresh.ex.null_len(), 0);
+  assert.throws(() => nested.ex.outer_oob(),
+    WebAssembly.RuntimeError);
+  assert.throws(() => nested.ex.inner_oob(),
+    WebAssembly.RuntimeError);
+  assert.throws(() => nested.ex.inner_set_oob(),
+    WebAssembly.RuntimeError);
 });
 
 console.log(`wasm tests: ${passed}/${passed} passed`);

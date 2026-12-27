@@ -24,14 +24,15 @@ TempleOS Paw, rewritten in PawLang.
 
 ## Honest limits of the pilot backend
 
-- int/bool (i32) plus int[]/bool[]/string[] arrays and string
-  values on a bump heap (65536..262144, bounds/null trap,
-  parity-tested against the x86-64 backend in
-  tests/wasm_arrays_parity.sh and tests/wasm_strings_parity.sh).
-  Strings are NUL-terminated byte strings like the x86-64
-  runtime: concat, ==/!=, len, char_at/s[i], substr, chr,
-  int_to_str, str_to_int, string params/returns/globals.
-  Unsupported code (nested arrays, file/arg/env/exec,
+- int/bool (i32) plus arrays (nested too: int[][], string[][],
+  deeper) and string values on a bump heap (65536..262144,
+  bounds/null trap at every level, parity-tested against the
+  x86-64 backend in tests/wasm_arrays_parity.sh,
+  tests/wasm_strings_parity.sh and
+  tests/wasm_nested_parity.sh). Strings are NUL-terminated byte
+  strings like the x86-64 runtime: concat, ==/!=, len,
+  char_at/s[i], substr, chr, int_to_str, str_to_int, string
+  params/returns/globals. Unsupported code (file/arg/env/exec,
   write_stdout) dies loudly.
 - WAT text stage exists because PawLang strings are C strings and
   cannot hold NUL bytes, so the compiler cannot emit binary wasm

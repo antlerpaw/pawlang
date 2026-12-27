@@ -168,8 +168,9 @@ static int parse_type(void) {
     else if (!strcmp(t, "bool")) base = 3;
     else if (!strcmp(t, "void")) base = 0;
     else die("unknown type", t);
-    if (accept_sym("[")) {
+    while (accept_sym("[")) {
         expect_sym("]");
+        if (base % 10 == 0) die("void cannot be an array element", t);
         base += 10;
     }
     return base;

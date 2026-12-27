@@ -380,7 +380,7 @@ fn type_owned_at(i: int) -> int {
 }
 fn type_end_at(i: int) -> int {
     let j: int = type_base_at(i) + 1;
-    if (is_sym_at(j, "[")) { j = j + 2; }
+    while (is_sym_at(j, "[")) { j = j + 2; } // nested int[][] too
     return j;
 }
 fn prescan_signatures() -> void {
