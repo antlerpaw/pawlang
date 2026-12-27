@@ -21,16 +21,25 @@ Everything that makes it a browser, in PawLang:
 - address bar editor, URL normalization, `paw://home` built-in page
 - scrolling, scrollbar, status strip, all framebuffer rendering
   with the hand-drawn 3x5 glyphs from `wasm/stdlib.paw`
-- CSS subset (`css.paw`): tag/class/id selectors with
-  specificity, comma lists, `color`, `background(-color)`,
+- CSS subset (`css.paw`): tag/class/id/universal and compound
+  `tag.class#id` selectors, descendant and child (`>`)
+  combinators, comma lists, real specificity (id 100, class
+  10, tag 1) then source order, pseudo classes stripped,
+  multi-class elements, `color`, `background(-color)`,
   `font-size`, `text-align`, `font-weight`, `display: none`,
-  inline styles, body background
+  inline styles, body background. Attribute/sibling
+  selectors are skipped, never faked
 - JavaScript engine (`js.paw`): lexer, recursive-descent
   parser and tree-walking interpreter in PawLang - functions
-  and recursion, let/var/const, if/while/for, break/continue,
-  operators with JS-ish coercion, string methods, Math,
-  `console.log`, `alert`, `document.write`, `document.title`;
-  step and call-depth caps, errors shown on the page
+  and recursion, arrow functions, template literals `${}`,
+  let/var/const, if/while/for/for-of/for-in, break/continue,
+  arrays and plain objects on an own heap (literals,
+  index/member get and set, real aliasing, length,
+  push/pop/join/indexOf/includes/slice/concat/reverse,
+  Object.keys/values, Array.isArray, JSON.stringify, string
+  split), operators with JS-ish coercion, string methods,
+  Math, `console.log`, `alert`, `document.write`,
+  `document.title`; step and call-depth caps, errors shown
 - same-origin demo at `paw://demo/index.html` (`demo/`),
   honest CORS/HTTP error page EN/PL/SZ, own-proxy spec in
   `PROXY.md` (no public proxy abuse)
@@ -43,9 +52,9 @@ Everything that makes it a browser, in PawLang:
 - Fetch/TLS/CORS are the host's, like every wasm program;
   cross-origin pages without CORS headers cannot be read from
   a web page - that is the host browser's rule, shown honestly.
-- JS has no objects/arrays/floats/DOM API yet (integers,
-  strings, booleans, functions), CSS has no combinators,
-  pseudo classes or box layout yet, ASCII font only (UTF-8
+- JS has no floats/DOM API/closures over locals yet, CSS
+  has no attribute/sibling selectors or box layout yet,
+  ASCII font only (UTF-8
   shows `?`), pages capped at 12 KB input, heap is a bump
   allocator (long sessions leak by design). Native PawOS
   build with own PawLang sockets/TLS is the road past CORS
@@ -63,6 +72,6 @@ uklad, linki i pasek adresu w PawLang na wasm; host tylko
 pobiera bajty i rysuje piksele. CORS blokuje obce strony bez
 naglowkow, demo z tego samego origin dziala zawsze.
 
-SZ: c!PawBrowser PL parser/DOM/CSS/JS;CORS ER honest;demo OK
+SZ: c!PawBrowser PL CSS desc/child/compound/spec JS arr/obj/arrow/tmpl;CORS ER;demo OK
 
 Google goal: type `google.com` or `google.com/search?q=pawverse`. Host tries direct fetch, then own PawSnap Hub proxy (`localStorage.paw_hub`, see PROXY.md), then PawLang renders PawSearch fallback (google-like, own index, honest label). `paw://search?q=...` renders it immediately.

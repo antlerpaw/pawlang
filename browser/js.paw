@@ -5,8 +5,13 @@
 //
 // Supported subset (honest):
 //   values: integers, strings, booleans, null, undefined,
-//     function references (no objects, no arrays yet, no floats:
-//     1.5 parses as 1, division is integer division)
+//     function references, arrays and plain objects on an own
+//     heap (literals, index/member get+set, aliasing, length,
+//     push/pop/join/indexOf/includes/slice/concat/reverse,
+//     Object.keys/values, Array.isArray, JSON.stringify,
+//     string split, for-of/for-in, arrow functions, template
+//     literals with ${}); no floats yet (1.5 parses as 1,
+//     division is integer division), no closures over locals
 //   let/var/const, assignment, += -= *= /= %=, ++/--
 //   if/else, while, for, break, continue, return, blocks
 //   function declarations (hoisted in their block) and
@@ -32,6 +37,10 @@ let js_page_src: string = "";
 let js_out: string[];
 let js_error: string = "";
 let js_last: string = "u:";
+// Heap: arrays "a:<id>", objects "o:<id>", aliasing is real.
+let js_arr_items: string[][];
+let js_obj_keys: string[][];
+let js_obj_vals: string[][];
 
 // ---------- AST ----------
 let js_n_kind: int[];
@@ -148,10 +157,79 @@ fn js_match(s: string) -> int {
     return 0;
 }
 
+let js_anon_count: int = 0;
 // ---------- expression parser (precedence climbing) ----------
 fn js_parse_expr() -> int { return js_parse_assign(); }
 
+fn js_parse_arrow_body(params: string) -> int {
+    js_anon_count = js_anon_count + 1;
+    let name: string = "$anon" + int_to_str(js_anon_count);
+    js_skip_ws();
+    let body: int = -1;
+    if (js_peek() == 123) { body = js_parse_block(); }
+    else {
+        let ret: int = js_node(13, "", js_parse_assign(), -1);
+        body = js_node(14, "", ret, -1);
+    }
+    let decl: int = js_node(15, name, body, -1);
+    js_n_b[decl] = params;
+    return js_node(20, name, decl, -1);
+}
+
+fn js_try_arrow() -> int {
+    let save: int = js_p_pos;
+    js_skip_ws();
+    if (js_is_id_start(js_peek()) == 1) {
+        let id: string = js_read_ident();
+        js_skip_ws();
+        if (js_peek() == 61 && js_peek2() == 62) {
+            js_p_pos = js_p_pos + 2;
+            return js_parse_arrow_body(id);
+        }
+        js_p_pos = save;
+        return -1;
+    }
+    if (js_peek() == 40) {
+        // scan (a, b) => without committing
+        let i: int = js_p_pos + 1;
+        let params: string = "";
+        let ok: int = 1;
+        let closed: int = 0;
+        while (i < len(js_p_src) && ok == 1 && closed == 0) {
+            let c: int = char_at(js_p_src, i);
+            if (c == 41) { closed = 1; }
+            else { if (is_space(c) == 1 || c == 44 ||
+                       js_is_id_char(c) == 1) {
+                if (c != 32 && c != 9) {
+                    params = params + chr(c);
+                }
+            } else { ok = 0; } }
+            i = i + 1;
+        }
+        if (ok == 1 && closed == 1 &&
+            substr(js_p_src, i, 2) == "=>") {
+            js_p_pos = i + 2;
+            return js_parse_arrow_body(params);
+        }
+        // spaces around => : rescan tail
+        let j: int = i;
+        while (j < len(js_p_src) &&
+               is_space(char_at(js_p_src, j)) == 1) {
+            j = j + 1;
+        }
+        if (ok == 1 && closed == 1 &&
+            substr(js_p_src, j, 2) == "=>") {
+            js_p_pos = j + 2;
+            return js_parse_arrow_body(params);
+        }
+    }
+    js_p_pos = save;
+    return -1;
+}
+
 fn js_parse_assign() -> int {
+    let arrow: int = js_try_arrow();
+    if (arrow >= 0) { return arrow; }
     js_skip_ws();
     let save: int = js_p_pos;
     if (js_is_id_start(js_peek()) == 1) {
@@ -167,6 +245,30 @@ fn js_parse_assign() -> int {
             } else { js_p_pos = save2; go = 0; }
         }
         js_skip_ws();
+        if (js_peek() == 91) { // a[i] = v / a[i] += v
+            js_p_pos = js_p_pos + 1;
+            let idx: int = js_parse_expr();
+            let unused9: int = js_expect(93);
+            js_skip_ws();
+            let two9: string = substr(js_p_src, js_p_pos, 2);
+            if (two9 == "+=" || two9 == "-=" || two9 == "*=" ||
+                two9 == "/=" || two9 == "%=") {
+                js_p_pos = js_p_pos + 2;
+                let n9: int = js_node(25, dotted, idx,
+                                      js_parse_assign());
+                js_n_b[n9] = substr(two9, 0, 1);
+                return n9;
+            }
+            if (js_peek() == 61 && js_peek2() != 61) {
+                js_p_pos = js_p_pos + 1;
+                let n10: int = js_node(25, dotted, idx,
+                                       js_parse_assign());
+                js_n_b[n10] = "";
+                return n10;
+            }
+            js_p_pos = save;
+            return js_parse_ternary();
+        }
         let two: string = substr(js_p_src, js_p_pos, 2);
         if (two == "+=" || two == "-=" || two == "*=" ||
             two == "/=" || two == "%=") {
@@ -379,8 +481,6 @@ fn js_parse_postfix() -> int {
     return node;
 }
 
-let js_anon_count: int = 0;
-
 fn js_parse_function(is_decl: int) -> int {
     // "function" already consumed
     js_skip_ws();
@@ -431,6 +531,104 @@ fn js_parse_primary() -> int {
         }
         let unused: int = js_expect(41);
         return inner;
+    }
+    if (c == 91) { // [a, b, ...] kind 23, elems chained
+        js_p_pos = js_p_pos + 1;
+        let head: int = -1;
+        let tail: int = -1;
+        js_skip_ws();
+        while (js_peek() != 93 && js_p_pos < len(js_p_src)) {
+            let el: int = -1;
+            if (js_peek() == 44) {
+                el = js_node(3, "undefined", -1, -1);
+            } else { el = js_parse_assign(); }
+            if (head < 0) { head = el; }
+            else { js_n_next[tail] = el; }
+            tail = el;
+            js_skip_ws();
+            if (js_peek() == 44) { js_p_pos = js_p_pos + 1; }
+            js_skip_ws();
+        }
+        let unused_a: int = js_expect(93);
+        return js_node(23, "", head, -1);
+    }
+    if (c == 123) { // {k: v, shorthand} kind 24, keys in b
+        js_p_pos = js_p_pos + 1;
+        let head2: int = -1;
+        let tail2: int = -1;
+        let keys: string = "";
+        js_skip_ws();
+        while (js_peek() != 125 && js_p_pos < len(js_p_src)) {
+            js_skip_ws();
+            let key: string = "";
+            let kc: int = js_peek();
+            if (kc == 34 || kc == 39) {
+                let q: int = kc;
+                js_p_pos = js_p_pos + 1;
+                while (js_p_pos < len(js_p_src) &&
+                       js_peek() != q) {
+                    key = key + chr(js_peek());
+                    js_p_pos = js_p_pos + 1;
+                }
+                js_p_pos = js_p_pos + 1;
+            } else { if (kc >= 48 && kc <= 57) {
+                while (js_peek() >= 48 && js_peek() <= 57) {
+                    key = key + chr(js_peek());
+                    js_p_pos = js_p_pos + 1;
+                }
+            } else { key = js_read_ident(); } }
+            js_skip_ws();
+            let val: int = -1;
+            if (js_peek() == 58) {
+                js_p_pos = js_p_pos + 1;
+                val = js_parse_assign();
+            } else { val = js_node(4, key, -1, -1); }
+            if (len(keys) > 0) { keys = keys + chr(31); }
+            keys = keys + key;
+            if (head2 < 0) { head2 = val; }
+            else { js_n_next[tail2] = val; }
+            tail2 = val;
+            js_skip_ws();
+            if (js_peek() == 44) { js_p_pos = js_p_pos + 1; }
+            js_skip_ws();
+        }
+        let unused_o: int = js_expect(125);
+        let onode: int = js_node(24, "", head2, -1);
+        js_n_b[onode] = keys;
+        return onode;
+    }
+    if (c == 96) { // template literal with ${expr}
+        js_p_pos = js_p_pos + 1;
+        let node_t: int = js_node(2, "", -1, -1);
+        let text: string = "";
+        let go_t: int = 1;
+        while (go_t == 1 && js_p_pos < len(js_p_src)) {
+            let ch: int = js_peek();
+            if (ch == 96) { js_p_pos = js_p_pos + 1; go_t = 0; }
+            else { if (ch == 36 && js_peek2() == 123) {
+                js_p_pos = js_p_pos + 2;
+                let part: int = js_node(2, text, -1, -1);
+                text = "";
+                node_t = js_bin("+", js_bin("+", node_t, part),
+                                js_parse_assign());
+                let unused_t: int = js_expect(125);
+            } else { if (ch == 92 &&
+                        js_p_pos + 1 < len(js_p_src)) {
+                js_p_pos = js_p_pos + 1;
+                let e: int = js_peek();
+                js_p_pos = js_p_pos + 1;
+                if (e == 110) { text = text + chr(10); }
+                else { text = text + chr(e); }
+            } else {
+                text = text + chr(ch);
+                js_p_pos = js_p_pos + 1;
+            } } }
+        }
+        if (len(text) > 0) {
+            node_t = js_bin("+", node_t,
+                            js_node(2, text, -1, -1));
+        }
+        return node_t;
     }
     if (c >= 48 && c <= 57) {
         let start: int = js_p_pos;
@@ -581,6 +779,29 @@ fn js_parse_stmt() -> int {
         js_skip_ws();
         let init: int = -1;
         let id2: string = js_peek_ident();
+        // for (let x of arr) / for (k in obj) kind 26
+        let save_f: int = js_p_pos;
+        let decl_kw: int = 0;
+        if (id2 == "let" || id2 == "var" || id2 == "const") {
+            let u_kw: string = js_read_ident();
+            decl_kw = 1;
+        }
+        js_skip_ws();
+        if (js_is_id_start(js_peek()) == 1) {
+            let vname: string = js_read_ident();
+            let kw: string = js_peek_ident();
+            if (kw == "of" || kw == "in") {
+                let u_of: string = js_read_ident();
+                let iter: int = js_parse_assign();
+                let u_cp: int = js_expect(41);
+                let fbody: int = js_parse_stmt();
+                let fn26: int = js_node(26, vname, iter, -1);
+                js_n_b[fn26] = kw;
+                js_n_z[fn26] = fbody;
+                return fn26;
+            }
+        }
+        js_p_pos = save_f;
         if (id2 == "let" || id2 == "var" || id2 == "const") {
             let unused12: string = js_read_ident();
             init = js_parse_decl();
@@ -656,6 +877,50 @@ fn js_v_bool(b: int) -> string {
     return "b:0";
 }
 
+fn js_heap_id(v: string) -> int {
+    return js_parse_signed(substr(v, 2, len(v) - 2));
+}
+
+fn js_arr_new() -> string {
+    let empty: string[] = [];
+    push(js_arr_items, empty);
+    return "a:" + int_to_str(len(js_arr_items) - 1);
+}
+
+fn js_obj_new() -> string {
+    let k: string[] = [];
+    let vals: string[] = [];
+    push(js_obj_keys, k);
+    push(js_obj_vals, vals);
+    return "o:" + int_to_str(len(js_obj_keys) - 1);
+}
+
+fn js_obj_get(id: int, key: string) -> string {
+    let i: int = 0;
+    while (i < len(js_obj_keys[id])) {
+        if (js_obj_keys[id][i] == key) {
+            return js_obj_vals[id][i];
+        }
+        i = i + 1;
+    }
+    return "u:";
+}
+
+fn js_obj_set(id: int, key: string, val: string) -> void {
+    let i: int = 0;
+    while (i < len(js_obj_keys[id])) {
+        if (js_obj_keys[id][i] == key) {
+            let vals: string[] = js_obj_vals[id];
+            vals[i] = val;
+            js_obj_vals[id] = vals;
+            return;
+        }
+        i = i + 1;
+    }
+    push(js_obj_keys[id], key);
+    push(js_obj_vals[id], val);
+}
+
 fn js_parse_signed(s: string) -> int {
     let i: int = 0;
     while (i < len(s) && is_space(char_at(s, i)) == 1) {
@@ -683,10 +948,11 @@ fn js_to_int(v: string) -> int {
     if (k == 115) {
         return js_parse_signed(substr(v, 2, len(v) - 2));
     }
+    if (k == 97) { return js_parse_signed(js_to_str(v)); }
     return 0;
 }
 
-fn js_to_str(v: string) -> string {
+fn js_to_str_d(v: string, depth: int) -> string {
     let k: int = char_at(v, 0);
     if (k == 115) { return substr(v, 2, len(v) - 2); }
     if (k == 105) { return substr(v, 2, len(v) - 2); }
@@ -696,7 +962,78 @@ fn js_to_str(v: string) -> string {
     }
     if (k == 110) { return "null"; }
     if (k == 102) { return "function"; }
+    if (k == 97) { // array: join, null/undef become empty
+        if (depth > 8) { return ""; }
+        let id: int = js_heap_id(v);
+        let out: string = "";
+        let i: int = 0;
+        while (i < len(js_arr_items[id])) {
+            if (i > 0) { out = out + ","; }
+            let el: string = js_arr_items[id][i];
+            if (char_at(el, 0) != 110 &&
+                char_at(el, 0) != 117) {
+                out = out + js_to_str_d(el, depth + 1);
+            }
+            i = i + 1;
+        }
+        return out;
+    }
+    if (k == 111) { return "[object Object]"; }
     return "undefined";
+}
+
+fn js_to_str(v: string) -> string {
+    return js_to_str_d(v, 0);
+}
+
+fn js_json(v: string, depth: int) -> string {
+    let k: int = char_at(v, 0);
+    if (k == 115) {
+        let raw: string = js_to_str(v);
+        let out: string = chr(34);
+        let i: int = 0;
+        while (i < len(raw)) {
+            let c: int = char_at(raw, i);
+            if (c == 34 || c == 92) { out = out + chr(92); }
+            if (c == 10) { out = out + chr(92) + "n"; }
+            else { out = out + chr(c); }
+            i = i + 1;
+        }
+        return out + chr(34);
+    }
+    if (k == 105 || k == 98) { return js_to_str(v); }
+    if (k == 97 && depth <= 8) {
+        let id: int = js_heap_id(v);
+        let out2: string = "[";
+        let i2: int = 0;
+        while (i2 < len(js_arr_items[id])) {
+            if (i2 > 0) { out2 = out2 + ","; }
+            out2 = out2 + js_json(js_arr_items[id][i2],
+                                  depth + 1);
+            i2 = i2 + 1;
+        }
+        return out2 + "]";
+    }
+    if (k == 111 && depth <= 8) {
+        let id2: int = js_heap_id(v);
+        let out3: string = "{";
+        let i3: int = 0;
+        let first: int = 1;
+        while (i3 < len(js_obj_keys[id2])) {
+            let val: string = js_obj_vals[id2][i3];
+            if (char_at(val, 0) != 117 &&
+                char_at(val, 0) != 102) {
+                if (first == 0) { out3 = out3 + ","; }
+                first = 0;
+                out3 = out3 + js_json(
+                    js_v_str(js_obj_keys[id2][i3]), depth + 1) +
+                    ":" + js_json(val, depth + 1);
+            }
+            i3 = i3 + 1;
+        }
+        return out3 + "}";
+    }
+    return "null";
 }
 
 fn js_truthy(v: string) -> int {
@@ -714,6 +1051,7 @@ fn js_truthy(v: string) -> int {
         return 0;
     }
     if (k == 102) { return 1; }
+    if (k == 97 || k == 111) { return 1; }
     return 0;
 }
 
@@ -724,6 +1062,7 @@ fn js_typeof(v: string) -> string {
     if (k == 98) { return "boolean"; }
     if (k == 102) { return "function"; }
     if (k == 110) { return "object"; }
+    if (k == 97 || k == 111) { return "object"; }
     return "undefined";
 }
 
@@ -758,6 +1097,9 @@ fn js_reset_all() -> void {
     js_fn_name = [];
     js_fn_params = [];
     js_fn_body = [];
+    js_arr_items = [];
+    js_obj_keys = [];
+    js_obj_vals = [];
     js_out = [];
     js_error = "";
     js_last = "u:";
@@ -897,6 +1239,75 @@ fn js_dotted(node: int) -> string {
     return "";
 }
 
+fn js_index_get(obj: string, idx_v: string) -> string {
+    let k: int = char_at(obj, 0);
+    if (k == 97) {
+        let id: int = js_heap_id(obj);
+        if (js_to_str(idx_v) == "length") {
+            return js_v_int(len(js_arr_items[id]));
+        }
+        let idx: int = js_to_int(idx_v);
+        if (idx < 0 || idx >= len(js_arr_items[id])) {
+            return "u:";
+        }
+        return js_arr_items[id][idx];
+    }
+    if (k == 111) {
+        return js_obj_get(js_heap_id(obj), js_to_str(idx_v));
+    }
+    let idx2: int = js_to_int(idx_v);
+    let str: string = js_to_str(obj);
+    if (idx2 < 0 || idx2 >= len(str)) { return "u:"; }
+    return js_v_str(chr(char_at(str, idx2)));
+}
+
+fn js_index_set(obj: string, idx_v: string,
+                val: string) -> void {
+    let k: int = char_at(obj, 0);
+    if (k == 97) {
+        let id: int = js_heap_id(obj);
+        let idx: int = js_to_int(idx_v);
+        if (idx < 0) { return; }
+        while (len(js_arr_items[id]) <= idx) {
+            push(js_arr_items[id], "u:");
+        }
+        let items: string[] = js_arr_items[id];
+        items[idx] = val;
+        js_arr_items[id] = items;
+        return;
+    }
+    if (k == 111) {
+        js_obj_set(js_heap_id(obj), js_to_str(idx_v), val);
+        return;
+    }
+    if (len(js_error) == 0) {
+        js_error = "cannot set index on " + js_typeof(obj);
+    }
+}
+
+// Read dotted target: name, document.title, obj.prop, arr.length
+fn js_read_target(name: string) -> string {
+    if (name == "document.title") {
+        return js_v_str(page_title);
+    }
+    let dot: int = find_sub(name, ".", 0);
+    if (dot < 0) { return js_var_get(name); }
+    let base: string = js_read_target(
+        substr(name, 0, dot));
+    let prop: string = substr(name, dot + 1,
+                               len(name) - dot - 1);
+    let dot2: int = find_sub(prop, ".", 0);
+    if (dot2 >= 0) {
+        let mid: string = js_index_get(base, js_v_str(
+            substr(prop, 0, dot2)));
+        // recurse on a temp var holding mid
+        js_var_set("$tmp_target", mid);
+        return js_read_target("$tmp_target." +
+            substr(prop, dot2 + 1, len(prop) - dot2 - 1));
+    }
+    return js_index_get(base, js_v_str(prop));
+}
+
 fn js_eval(node: int) -> string {
     if (node < 0) { return "u:"; }
     if (js_step() == 0) { return "u:"; }
@@ -955,19 +1366,55 @@ fn js_eval(node: int) -> string {
         return val;
     }
     if (kind == 18) {
-        let cur: string = js_var_get(js_n_a[node]);
+        let cur: string = js_read_target(js_n_a[node]);
         let rhs: string = js_eval(js_n_x[node]);
         let next: string = js_apply_op(js_n_b[node], cur, rhs);
         js_assign(js_n_a[node], next);
         return next;
     }
+    if (kind == 23) { // array literal
+        let arr: string = js_arr_new();
+        let aid: int = js_heap_id(arr);
+        let el: int = js_n_x[node];
+        while (el >= 0) {
+            push(js_arr_items[aid], js_eval(el));
+            el = js_n_next[el];
+        }
+        return arr;
+    }
+    if (kind == 24) { // object literal, keys chr(31) joined
+        let obj2: string = js_obj_new();
+        let oid: int = js_heap_id(obj2);
+        let nsplit: int = split_into(js_n_b[node], 31);
+        let keys: string[] = css_parts;
+        let vel: int = js_n_x[node];
+        let ki: int = 0;
+        while (vel >= 0) {
+            if (ki < len(keys) && len(keys[ki]) > 0) {
+                js_obj_set(oid, keys[ki], js_eval(vel));
+            } else {
+                let unused_v: string = js_eval(vel);
+            }
+            vel = js_n_next[vel];
+            ki = ki + 1;
+        }
+        return obj2;
+    }
+    if (kind == 25) { // a[i] = v, a[i] += v (b = op or "")
+        let base: string = js_read_target(js_n_a[node]);
+        let idx_v: string = js_eval(js_n_x[node]);
+        let rhs: string = js_eval(js_n_y[node]);
+        if (len(js_n_b[node]) > 0) {
+            let cur: string = js_index_get(base, idx_v);
+            rhs = js_apply_op(js_n_b[node], cur, rhs);
+        }
+        js_index_set(base, idx_v, rhs);
+        return rhs;
+    }
     if (kind == 16) { return js_eval_member(node); }
     if (kind == 17) {
         let obj: string = js_eval(js_n_x[node]);
-        let idx: int = js_to_int(js_eval(js_n_y[node]));
-        let s: string = js_to_str(obj);
-        if (idx < 0 || idx >= len(s)) { return "u:"; }
-        return js_v_str(chr(char_at(s, idx)));
+        return js_index_get(obj, js_eval(js_n_y[node]));
     }
     if (kind == 7) { return js_eval_call(node); }
     // statements evaluated as expressions
@@ -980,10 +1427,23 @@ fn js_assign(name: string, val: string) -> void {
         page_title = js_to_str(val);
         return;
     }
-    if (find_sub(name, ".", 0) >= 0) {
-        if (len(js_error) == 0) {
-            js_error = "unsupported assignment: " + name;
+    let dot: int = find_sub(name, ".", 0);
+    if (dot >= 0) {
+        let base_name: string = substr(name, 0, dot);
+        let prop: string = substr(name, dot + 1,
+                                   len(name) - dot - 1);
+        let dot2: int = find_sub(prop, ".", 0);
+        if (dot2 >= 0) {
+            let mid: string = js_read_target(
+                base_name + "." + substr(prop, 0, dot2));
+            js_var_set("$tmp_target", mid);
+            js_assign("$tmp_target." +
+                substr(prop, dot2 + 1, len(prop) - dot2 - 1),
+                val);
+            return;
         }
+        let base: string = js_var_get(base_name);
+        js_index_set(base, js_v_str(prop), val);
         return;
     }
     js_var_set(name, val);
@@ -991,7 +1451,9 @@ fn js_assign(name: string, val: string) -> void {
 
 fn js_apply_op(op: string, l: string, r: string) -> string {
     if (op == "+") {
-        if (char_at(l, 0) == 115 || char_at(r, 0) == 115) {
+        if (char_at(l, 0) == 115 || char_at(r, 0) == 115 ||
+            char_at(l, 0) == 97 || char_at(r, 0) == 97 ||
+            char_at(l, 0) == 111 || char_at(r, 0) == 111) {
             return js_v_str(js_to_str(l) + js_to_str(r));
         }
         return js_v_int(js_to_int(l) + js_to_int(r));
@@ -1019,6 +1481,18 @@ fn js_apply_op(op: string, l: string, r: string) -> string {
 }
 
 fn js_loose_eq(l: string, r: string) -> int {
+    let lk: int = char_at(l, 0);
+    let rk: int = char_at(r, 0);
+    if (lk == 97 || lk == 111 || rk == 97 || rk == 111) {
+        if (l == r) { return 1; }
+        if (lk == 97 && rk != 97 && rk != 111) {
+            if (js_to_str(l) == js_to_str(r)) { return 1; }
+        }
+        if (rk == 97 && lk != 97 && lk != 111) {
+            if (js_to_str(l) == js_to_str(r)) { return 1; }
+        }
+        return 0;
+    }
     if (char_at(l, 0) == char_at(r, 0)) {
         if (js_to_str(l) == js_to_str(r)) { return 1; }
         return 0;
@@ -1103,6 +1577,9 @@ fn js_eval_member(node: int) -> string {
     }
     let prop: string = js_n_a[node];
     let obj: string = js_eval(js_n_x[node]);
+    if (char_at(obj, 0) == 97 || char_at(obj, 0) == 111) {
+        return js_index_get(obj, js_v_str(prop));
+    }
     if (prop == "length") {
         return js_v_int(len(js_to_str(obj)));
     }
@@ -1279,6 +1756,35 @@ fn js_call_named(name: string, args: string[],
             return js_v_int(r);
         }
     }
+    if (name == "Array.isArray") {
+        if (len(args) > 0 && char_at(args[0], 0) == 97) {
+            return "b:1";
+        }
+        return "b:0";
+    }
+    if (name == "Object.keys" || name == "Object.values") {
+        let out_arr: string = js_arr_new();
+        let out_id: int = js_heap_id(out_arr);
+        if (len(args) > 0 && char_at(args[0], 0) == 111) {
+            let oid: int = js_heap_id(args[0]);
+            let i5: int = 0;
+            while (i5 < len(js_obj_keys[oid])) {
+                if (name == "Object.keys") {
+                    push(js_arr_items[out_id],
+                         js_v_str(js_obj_keys[oid][i5]));
+                } else {
+                    push(js_arr_items[out_id],
+                         js_obj_vals[oid][i5]);
+                }
+                i5 = i5 + 1;
+            }
+        }
+        return out_arr;
+    }
+    if (name == "JSON.stringify") {
+        if (len(args) == 0) { return "u:"; }
+        return js_v_str(js_json(args[0], 0));
+    }
     // user function by name, or variable holding a function
     if (find_sub(name, ".", 0) < 0) {
         let var_idx: int = js_var_find(name);
@@ -1304,7 +1810,134 @@ fn js_call_named(name: string, args: string[],
 
 fn js_call_method(obj: string, prop: string,
                   args: string[]) -> string {
+    if (char_at(obj, 0) == 97) {
+        let id: int = js_heap_id(obj);
+        if (prop == "push") {
+            let i: int = 0;
+            while (i < len(args)) {
+                push(js_arr_items[id], args[i]);
+                i = i + 1;
+            }
+            return js_v_int(len(js_arr_items[id]));
+        }
+        if (prop == "pop") {
+            if (len(js_arr_items[id]) == 0) { return "u:"; }
+            return pop(js_arr_items[id]);
+        }
+        if (prop == "join") {
+            let sep: string = ",";
+            if (len(args) > 0) { sep = js_arg_str(args, 0); }
+            let out: string = "";
+            let i2: int = 0;
+            while (i2 < len(js_arr_items[id])) {
+                if (i2 > 0) { out = out + sep; }
+                let el: string = js_arr_items[id][i2];
+                if (char_at(el, 0) != 110 &&
+                    char_at(el, 0) != 117) {
+                    out = out + js_to_str(el);
+                }
+                i2 = i2 + 1;
+            }
+            return js_v_str(out);
+        }
+        if (prop == "indexOf" || prop == "includes") {
+            let i3: int = 0;
+            while (i3 < len(js_arr_items[id])) {
+                if (len(args) > 0 &&
+                    js_loose_eq(js_arr_items[id][i3],
+                                args[0]) == 1 &&
+                    js_arr_items[id][i3] == args[0]) {
+                    if (prop == "includes") { return "b:1"; }
+                    return js_v_int(i3);
+                }
+                i3 = i3 + 1;
+            }
+            if (prop == "includes") { return "b:0"; }
+            return js_v_int(0 - 1);
+        }
+        if (prop == "slice" || prop == "concat") {
+            let out_arr: string = js_arr_new();
+            let out_id: int = js_heap_id(out_arr);
+            let a: int = 0;
+            let b: int = len(js_arr_items[id]);
+            if (prop == "slice") {
+                if (len(args) > 0) { a = js_arg_int(args, 0); }
+                if (len(args) > 1) { b = js_arg_int(args, 1); }
+                if (a < 0) { a = len(js_arr_items[id]) + a; }
+                if (b < 0) { b = len(js_arr_items[id]) + b; }
+                if (a < 0) { a = 0; }
+                if (b > len(js_arr_items[id])) {
+                    b = len(js_arr_items[id]);
+                }
+            }
+            let i4: int = a;
+            while (i4 < b) {
+                push(js_arr_items[out_id], js_arr_items[id][i4]);
+                i4 = i4 + 1;
+            }
+            if (prop == "concat") {
+                let i5: int = 0;
+                while (i5 < len(args)) {
+                    if (char_at(args[i5], 0) == 97) {
+                        let oid: int = js_heap_id(args[i5]);
+                        let i6: int = 0;
+                        while (i6 < len(js_arr_items[oid])) {
+                            push(js_arr_items[out_id],
+                                 js_arr_items[oid][i6]);
+                            i6 = i6 + 1;
+                        }
+                    } else {
+                        push(js_arr_items[out_id], args[i5]);
+                    }
+                    i5 = i5 + 1;
+                }
+            }
+            return out_arr;
+        }
+        if (prop == "reverse") {
+            let items2: string[] = js_arr_items[id];
+            reverse(items2);
+            js_arr_items[id] = items2;
+            return obj;
+        }
+        if (prop == "toString") {
+            return js_v_str(js_to_str(obj));
+        }
+        if (len(js_error) == 0) {
+            js_error = "unsupported array method: " + prop;
+        }
+        return "u:";
+    }
     let s: string = js_to_str(obj);
+    if (prop == "split") {
+        let sep2: string = js_arg_str(args, 0);
+        let out_arr2: string = js_arr_new();
+        let out_id2: int = js_heap_id(out_arr2);
+        if (len(sep2) == 0) {
+            let i7: int = 0;
+            while (i7 < len(s)) {
+                push(js_arr_items[out_id2],
+                     js_v_str(chr(char_at(s, i7))));
+                i7 = i7 + 1;
+            }
+            return out_arr2;
+        }
+        let start: int = 0;
+        let go: int = 1;
+        while (go == 1) {
+            let at: int = find_sub(s, sep2, start);
+            if (at < 0) {
+                push(js_arr_items[out_id2], js_v_str(
+                    substr(s, start, len(s) - start)));
+                go = 0;
+            } else {
+                push(js_arr_items[out_id2], js_v_str(
+                    substr(s, start, at - start)));
+                start = at + len(sep2);
+            }
+        }
+        return out_arr2;
+    }
     if (prop == "toUpperCase") { return js_v_str(js_upper(s)); }
     if (prop == "toLowerCase") { return js_v_str(lower_str(s)); }
     if (prop == "trim") { return js_v_str(trim(s)); }
@@ -1449,6 +2082,63 @@ fn js_exec(node: int) -> void {
             js_ret_val = js_eval(js_n_x[node]);
         }
         js_returning = 1;
+        return;
+    }
+    if (kind == 26) { // for-of / for-in
+        let iter: string = js_eval(js_n_x[node]);
+        let items: string[] = [];
+        let ik: int = char_at(iter, 0);
+        if (js_n_b[node] == "in") {
+            if (ik == 111) {
+                let oid: int = js_heap_id(iter);
+                let i: int = 0;
+                while (i < len(js_obj_keys[oid])) {
+                    push(items, js_v_str(js_obj_keys[oid][i]));
+                    i = i + 1;
+                }
+            } else { if (ik == 97) {
+                let i2: int = 0;
+                while (i2 < len(js_arr_items[js_heap_id(iter)])) {
+                    push(items, js_v_str(int_to_str(i2)));
+                    i2 = i2 + 1;
+                }
+            } }
+        } else {
+            if (ik == 97) {
+                let aid: int = js_heap_id(iter);
+                let i3: int = 0;
+                while (i3 < len(js_arr_items[aid])) {
+                    push(items, js_arr_items[aid][i3]);
+                    i3 = i3 + 1;
+                }
+            } else { if (ik == 115) {
+                let str: string = js_to_str(iter);
+                let i4: int = 0;
+                while (i4 < len(str)) {
+                    push(items, js_v_str(chr(char_at(str, i4))));
+                    i4 = i4 + 1;
+                }
+            } else {
+                if (len(js_error) == 0) {
+                    js_error = "for-of needs array or string";
+                }
+                return;
+            } }
+        }
+        let idx: int = 0;
+        let go: int = 1;
+        while (idx < len(items) && go == 1) {
+            js_var_declare(js_n_a[node], items[idx]);
+            js_exec(js_n_z[node]);
+            if (js_break_flag == 1) {
+                js_break_flag = 0;
+                go = 0;
+            }
+            js_continue_flag = 0;
+            if (js_returning == 1) { go = 0; }
+            if (js_steps > 300000) { go = 0; }
+            idx = idx + 1;
+        }
         return;
     }
     if (kind == 21) { js_break_flag = 1; return; }

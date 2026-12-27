@@ -141,7 +141,22 @@ fn current_chain() -> string {
         if (i > 0) { out = out + ";"; }
         out = out + stack_tag[i];
         if (len(stack_cls[i]) > 0) {
-            out = out + "." + stack_cls[i];
+            // class="a b" -> .a.b for compound matching
+            let cls: string = trim(stack_cls[i]);
+            let ci: int = 0;
+            let dotted: string = "";
+            while (ci < len(cls)) {
+                if (is_space(char_at(cls, ci)) == 1) {
+                    if (len(dotted) > 0 &&
+                        char_at(dotted, len(dotted) - 1) != 46) {
+                        dotted = dotted + ".";
+                    }
+                } else {
+                    dotted = dotted + chr(char_at(cls, ci));
+                }
+                ci = ci + 1;
+            }
+            if (len(dotted) > 0) { out = out + "." + dotted; }
         }
         if (len(stack_id[i]) > 0) {
             out = out + "#" + stack_id[i];
@@ -356,10 +371,7 @@ fn handle_tag(raw: string) -> void {
             name != "img" && name != "meta" && name != "link" &&
             name != "input" && len(name) > 0) {
             push(stack_tag, name);
-            let cls: string = attr_value(raw, "class");
-            let sp: int = find_sub(cls, " ", 0);
-            if (sp > 0) { cls = substr(cls, 0, sp); }
-            push(stack_cls, cls);
+            push(stack_cls, attr_value(raw, "class"));
             push(stack_id, attr_value(raw, "id"));
             push(stack_inline, attr_value(raw, "style"));
         }

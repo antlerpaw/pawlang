@@ -304,3 +304,59 @@ check2("paw://search renders immediately, query decoded+escaped", () => {
   const texts=[]; for(let i=0;i<ex.browser_node_count();i++) texts.push(cstr(ex.browser_node_text(i)));
   assert.ok(texts.join(" ").includes("paw lang<script>"), texts.join("|")); // escaped in HTML, decoded as text, never a tag
 });
+check2("CSS descendant/child/compound/specificity/multi-class", () => {
+  loadHtml(`<html><head><title>css3</title><style>
+    div p { color: #111111; }
+    div > p { color: #222222; }
+    section p { color: #333333; }
+    p.hot.big { color: #444444; }
+    .hot { color: #555555; }
+    #x { color: #666666; }
+    * { font-weight: bold; }
+    a:hover { color: #777777; }
+    p[title] { color: #888888; }
+    </style></head><body>
+    <div><p>direct</p><span><p>nested</p></span></div>
+    <p>outside</p>
+    <p class="hot big">compound</p>
+    <p class="hot" id="x">idwins</p>
+    <p><a href="/y">hoverlink</a></p>
+    </body></html>`);
+  const rows = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    rows.push([cstr(ex.browser_node_text(i)), i]);
+  const at = (t) => rows.find(([x]) => x === t)[1];
+  assert.equal(ex.browser_node_color(at("direct")), 0x222222);
+  assert.equal(ex.browser_node_color(at("nested")), 0x111111);
+  assert.equal(ex.browser_node_color(at("outside")), -1);
+  assert.equal(ex.browser_node_color(at("compound")), 0x444444);
+  assert.equal(ex.browser_node_color(at("idwins")), 0x666666);
+  assert.equal(ex.browser_node_color(at("hoverlink")), 0x777777);
+  assert.equal(ex.browser_node_bold(at("direct")), 1);
+});
+check2("JS arrays heap aliasing methods split for-of", () => {
+  ex.browser_js_reset();
+  assert.equal(jsRun("let a=[3,1,2]; a.push(4); a.length;"), "i:4");
+  assert.equal(jsRun("let b=a; b[0]=9; a[0];"), "i:9");
+  assert.equal(jsRun("a[1]+=10; a.join('-');"), "s:9-11-2-4");
+  assert.equal(jsRun("a.pop() + a.indexOf(2) + (a.includes(11)?100:0);"), "i:106");
+  assert.equal(jsRun("let s=0; for (let v of a) { s+=v; } s;"), "i:22");
+  assert.equal(jsRun("'paw,lang,os'.split(',')[1];"), "s:lang");
+  assert.equal(jsRun("a.slice(1).concat([7]).join(',');"), "s:11,2,7");
+  assert.equal(jsRun("Array.isArray(a) && typeof a === 'object';"), "b:1");
+  assert.equal(jsRun("'' + [1,null,undefined,2];"), "s:1,,,2");
+  assert.equal(cstr(ex.browser_js_error()), "");
+});
+check2("JS objects JSON keys for-in arrow template", () => {
+  ex.browser_js_reset();
+  assert.equal(jsRun("let o={name:'cwel',paws:4}; o.paws+=1; o.name+o.paws;"), "s:cwel5");
+  assert.equal(jsRun("o['extra']=[1,2]; o.extra[1];"), "i:2");
+  assert.equal(jsRun("Object.keys(o).join(',');"), "s:name,paws,extra");
+  assert.equal(jsRun("JSON.stringify(o);"), 's:{"name":"cwel","paws":5,"extra":[1,2]}');
+  assert.equal(jsRun("let ks=''; for (let k in o) { ks+=k+';'; } ks;"), "s:name;paws;extra;");
+  assert.equal(jsRun("let inc=x=>x+1; let add=(x,y)=>{return x+y;}; add(inc(40),1);"), "i:42");
+  assert.equal(jsRun("let who='paw'; `hi ${who} ${1+2}`;"), "s:hi paw 3");
+  assert.equal(jsRun("o.missing;"), "u:");
+  assert.equal(cstr(ex.browser_js_error()), "");
+});
+console.log("browser zerg tests done, extra total: " + extra);

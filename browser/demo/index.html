@@ -8,6 +8,9 @@ a { color: orange; }
 .hot { color: red; font-weight: bold; }
 #big { font-size: 30px; background-color: #ffee00; }
 .gone { display: none; }
+div p { color: #005577; }
+div > p { font-weight: bold; }
+p.hot.big { background-color: #d9f99d; }
 </style></head>
 <body>
 <h1>Same-origin demo</h1>
@@ -18,6 +21,8 @@ PawLang CSS subset (tag, class and id selectors).</p>
 <p id="big">Id selector: big on yellow.</p>
 <p class="gone">You should not see this (display none).</p>
 <p style="color:#008800">Inline style color works too.</p>
+<div><p>Descendant + child CSS: div p, div &gt; p.</p></div>
+<p class="hot big">Compound p.hot.big, multi-class.</p>
 <script>
 function fib(n) {
   if (n < 2) { return n; }
@@ -29,6 +34,15 @@ let who = "cwel";
 document.write("JS engine in PawLang: " + who +
   " fib(12)=" + fib(12) + " sum1to10=" + total);
 console.log("console from PawLang JS: " + who.toUpperCase());
+let paws = [3, 1, 4];
+paws.push(1);
+let pet = { name: who, legs: 4 };
+let inc = x => x + 1;
+let total2 = 0;
+for (let v of paws) { total2 += v; }
+document.write(`JS heap: ${pet.name} legs=${pet.legs} ` +
+  `arr=${paws.join("-")} sum=${total2} inc=${inc(41)}`);
+document.write("JSON: " + JSON.stringify(pet));
 document.title = "Demo JS OK";
 </script>
 <ul>
