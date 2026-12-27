@@ -18,11 +18,13 @@
 <body>
 <h1>PawBrowser</h1>
 <p>EN: a browser written in PawLang (parser, DOM, layout, links,
-address bar) compiled to WebAssembly. This page is thin host glue:
-fetch bytes, blit pixels, forward keys/taps. No JS engine or CSS
-yet; CORS may block some sites.<br>
+address bar, CSS subset, JS engine slice) compiled to
+WebAssembly. This page is thin host glue: fetch bytes, blit
+pixels, forward keys/taps. Same-origin demo always works;
+cross-origin sites without CORS headers show an honest error
+page (no public proxy).<br>
 PL: przegladarka napisana w PawLang; ta strona to tylko cienki
-host. SZ: c!PawBrowser PL;JS=-engine;CSS=-</p>
+host. SZ: c!PawBrowser PL CSS+JS;CORS ER honest;demo OK</p>
 <canvas id="screen" width="640" height="480"></canvas>
 <p>Tap address bar, type, Enter. Tap links. Wheel / arrows /
 swipe scroll. <a href="../">PawLang</a></p>
@@ -54,13 +56,28 @@ function cstr(ptr) {
   while (b[e]) e++;
   return new TextDecoder().decode(b.subarray(ptr, e));
 }
+async function hostFetch(url) {
+  // paw://demo/... is the bundled same-origin demo.
+  if (url.startsWith("paw://demo/"))
+    return fetch("demo/" + url.slice("paw://demo/".length));
+  try { return await fetch(url); }
+  catch (e) {
+    // Fallback: our own Pages origin by absolute path, so
+    // antlerpaw.github.io links work even from a mirror.
+    const u = new URL(url);
+    if (u.hostname === "antlerpaw.github.io")
+      return fetch(u.pathname + u.search);
+    throw e;
+  }
+}
 async function maybeFetch() {
   if (!ex || !ex.browser_need_fetch()) return;
   const url = cstr(ex.browser_url());
   if (url === fetching) return;
   fetching = url;
   try {
-    const res = await fetch(url);
+    const res = await hostFetch(url);
+    if (!res.ok) { ex.browser_status(4); fetching = ""; return; }
     const buf = new Uint8Array(await res.arrayBuffer());
     const cap = ex.browser_input_cap();
     new Uint8Array(memory.buffer).set(buf.subarray(0, cap),

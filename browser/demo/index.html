@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html><head><title>PawBrowser demo</title>
+<style>
+body { background: #fff0f6; }
+h1 { color: #aa0066; }
+p { color: #224488; }
+a { color: orange; }
+</style></head>
+<body>
+<h1>Same-origin demo</h1>
+<p>This page is served from the same origin as PawBrowser, so
+no CORS block. The pink background, heading and paragraph
+colors come from the PawLang CSS subset.</p>
+<p style="color:#008800">Inline style color works too.</p>
+<script>
+let paws = 6 * 7;
+let who = "cwel";
+document.write("JS engine in PawLang: " + who + " counted " + paws + " paws");
+console.log("sum check " + (paws + 8));
+document.title = "Demo JS OK";
+</script>
+<ul>
+<li><a href="page2.html">Demo page 2 (relative link)</a></li>
+<li><a href="paw://home">Back home</a></li>
+</ul>
+</body></html>

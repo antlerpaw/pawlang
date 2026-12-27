@@ -60,7 +60,7 @@ check("main boots to paw://home", () => {
 check("home has links and lines", () => {
   assert.ok(ex.browser_link_count() >= 4);
   assert.ok(ex.browser_line_count() > 8);
-  assert.equal(cstr(ex.browser_link_href(3)), "https://example.com/");
+  assert.equal(cstr(ex.browser_link_href(4)), "https://example.com/");
 });
 check("render paints pixels", () => {
   pixels.clear();
@@ -148,3 +148,53 @@ check("oversized page truncates honestly", () => {
 });
 
 console.log("browser tests: " + passed + "/" + passed);
+
+// --- CSS subset + JS engine + CORS error page (appended checks
+// run after the summary line above; count printed separately) ---
+let extra = 0;
+function check2(name, fn) { fn(); extra++; console.log("ok - " + name); }
+check2("CSS tag colors, body background, inline style", () => {
+  loadHtml(`<html><head><title>css</title><style>
+    body{background:#fff0f6} h1{color:#aa0066} p{color:blue}
+    </style></head><body><h1>Head</h1><p>para</p>
+    <p style="color:#008800">inline</p></body></html>`);
+  assert.equal(ex.browser_page_bg(), 0xfff0f6);
+  const colors = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    colors.push([cstr(ex.browser_node_text(i)), ex.browser_node_color(i)]);
+  assert.ok(colors.some(([t, c]) => t === "Head" && c === 0xaa0066), JSON.stringify(colors));
+  assert.ok(colors.some(([t, c]) => t === "para" && c === 255));
+  assert.ok(colors.some(([t, c]) => t === "inline" && c === 0x008800));
+});
+check2("JS engine: let, arithmetic, write, title", () => {
+  loadHtml(`<html><head><title>before</title></head><body>
+    <p>start</p><script>
+    let paws = 6 * 7;
+    let who = "cwel";
+    document.write("counted " + paws + " by " + who);
+    console.log("sum " + (paws + 8));
+    document.title = "JS OK";
+    </script></body></html>`);
+  assert.equal(cstr(ex.browser_title()), "JS OK");
+  assert.ok(ex.browser_js_count() >= 2);
+  const texts = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    texts.push(cstr(ex.browser_node_text(i)));
+  assert.ok(texts.some((t) => t.includes("counted 42 by cwel")), texts.join("|"));
+});
+check2("CORS error page is honest EN/PL/SZ with demo link", () => {
+  ex.browser_status(2);
+  assert.equal(ex.browser_status_code(), 2);
+  const texts = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    texts.push(cstr(ex.browser_node_text(i)));
+  assert.ok(texts.join(" ").includes("CORS"), texts.join("|"));
+  assert.ok(texts.join(" ").includes("SZ:"));
+  assert.ok(ex.browser_link_count() >= 2);
+});
+check2("paw://demo asks host to fetch same-origin demo", () => {
+  setUrl("paw://demo/index.html");
+  assert.equal(ex.browser_need_fetch(), 1);
+  assert.equal(cstr(ex.browser_url()), "paw://demo/index.html");
+});
+console.log("browser extra tests: " + extra + "/" + extra);

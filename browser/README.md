@@ -20,16 +20,28 @@ Everything that makes it a browser, in `browser.paw`:
 - address bar editor, URL normalization, `paw://home` built-in page
 - scrolling, scrollbar, status strip, all framebuffer rendering
   with the hand-drawn 3x5 glyphs from `wasm/stdlib.paw`
+- CSS subset: tag selectors, `color` (hex/named), body
+  `background`, inline `style="color:..."`
+- JavaScript engine slice in PawLang: `let/var/const`,
+  arithmetic, string concat, `document.write`, `alert`,
+  `console.log`, `document.title` (bounded, no host eval)
+- same-origin demo at `paw://demo/index.html` (`demo/`),
+  honest CORS/HTTP error page EN/PL/SZ, own-proxy spec in
+  `PROXY.md` (no public proxy abuse)
 
 ## What is not PawLang (yet)
 
 - `index.html` thin host glue a browser page cannot avoid:
   fetch bytes into the input buffer, blit `fb_pixel` to canvas,
   forward keys/taps/wheel. No parsing, layout or navigation.
-- Fetch/TLS/CORS are the host's, like every wasm program.
-- No JavaScript engine in PawLang yet (next stage), no CSS yet,
-  ASCII font only (UTF-8 shows `?`), pages capped at 12 KB input,
-  heap is a bump allocator (long sessions leak by design).
+- Fetch/TLS/CORS are the host's, like every wasm program;
+  cross-origin pages without CORS headers cannot be read from
+  a web page - that is the host browser's rule, shown honestly.
+- JS slice has no functions/objects/DOM API yet, CSS has no
+  classes/layout properties yet, ASCII font only (UTF-8 shows
+  `?`), pages capped at 12 KB input, heap is a bump allocator
+  (long sessions leak by design). Native PawOS build with own
+  PawLang sockets/TLS is the road past CORS and Chromium.
 
 ## Build and test
 
@@ -38,8 +50,9 @@ Everything that makes it a browser, in `browser.paw`:
 node tests/browser_test.mjs
 ```
 
-PL: przegladarka w PawLang - parser HTML, DOM, uklad, linki i
-pasek adresu w PawLang na wasm; host tylko pobiera bajty i rysuje
-piksele. Brak silnika JS i CSS, CORS moze blokowac strony.
+PL: przegladarka w PawLang - parser HTML, DOM, CSS, silnik JS,
+uklad, linki i pasek adresu w PawLang na wasm; host tylko
+pobiera bajty i rysuje piksele. CORS blokuje obce strony bez
+naglowkow, demo z tego samego origin dziala zawsze.
 
-SZ: c!PawBrowser PL parser/DOM/layout/link;host=fetch+fb;JS=-;CSS=-
+SZ: c!PawBrowser PL parser/DOM/CSS/JS;CORS ER honest;demo OK
