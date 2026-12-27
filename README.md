@@ -249,8 +249,16 @@ proof: `wasm/examples/arrays.paw`, `wasm/examples/strings.paw`
 and `wasm/examples/nested.paw` (same source, both backends) plus
 `sh tests/wasm_arrays_parity.sh`, `sh tests/wasm_strings_parity.sh`
 and `sh tests/wasm_nested_parity.sh`, which diff native stdout
-against wasm stdout byte for byte. Still dying loudly:
-file/arg/env/exec builtins, `write_stdout`.
+against wasm stdout byte for byte. Host environment builtins work
+too: `getenv` (missing name is `""`), `arg_count`, `arg(i)`
+(missing or negative index is `""`) and `write_stdout` (no
+newline), via `env_len`/`env_copy`, `arg_len`/`arg_copy` and
+`write_stdout` host imports emitted only into modules that call
+them, so older hosts keep loading the other modules. Parity
+proof: `wasm/examples/hostenv.paw` plus
+`sh tests/wasm_hostenv_parity.sh` with the same env var and argv
+on both backends. Still dying loudly: file, exec, `read_line`,
+`read_bytes` and `stdin_eof` builtins.
 
 `wasm/stdlib.paw` is the PawLang scene stdlib games include:
 the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,

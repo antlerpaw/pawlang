@@ -18,6 +18,9 @@ const FIXED_EPOCH_S = Date.UTC(2026, 11, 27, 11, 0, 0) / 1000;
 
 async function load(path, seed = 67) {
   const log = [];
+  const raw = [];
+  const hostEnv = { PAW_TEST_ENV: "orgia-67" };
+  const hostArgv = ["hostenv", "alpha", "beta"];
   const pixels = new Map();
   const beeps = [];
   let state = seed;
@@ -39,11 +42,30 @@ async function load(path, seed = 67) {
     beep: (freq, ms) => beeps.push([freq, ms]),
     timer_now_s: () => FIXED_EPOCH_S,
     timer_ms: () => nowMs,
+    env_len: (ptr, len) => {
+      const name = new TextDecoder().decode(
+        new Uint8Array(memory.buffer, ptr, len));
+      return new TextEncoder().encode(hostEnv[name] ?? "").length;
+    },
+    env_copy: (ptr, len, dst) => {
+      const name = new TextDecoder().decode(
+        new Uint8Array(memory.buffer, ptr, len));
+      new Uint8Array(memory.buffer).set(
+        new TextEncoder().encode(hostEnv[name] ?? ""), dst);
+    },
+    arg_count: () => hostArgv.length,
+    arg_len: (i) => new TextEncoder().encode(
+      i >= 0 && i < hostArgv.length ? hostArgv[i] : "").length,
+    arg_copy: (i, dst) => new Uint8Array(memory.buffer).set(
+      new TextEncoder().encode(
+        i >= 0 && i < hostArgv.length ? hostArgv[i] : ""), dst),
+    write_stdout: (ptr, len) => raw.push(new TextDecoder().decode(
+      new Uint8Array(memory.buffer, ptr, len))),
   };
   const { instance } = await WebAssembly.instantiate(
     readFileSync(path), { env });
   memory = instance.exports.memory;
-  return { ex: instance.exports, log, pixels, beeps,
+  return { ex: instance.exports, log, raw, pixels, beeps,
            memory: () => memory,
            advanceMs: (ms) => { nowMs += ms; } };
 }
@@ -395,6 +417,32 @@ check("nested bounds trap at every level like the panic", () => {
     WebAssembly.RuntimeError);
   assert.throws(() => nested.ex.inner_set_oob(),
     WebAssembly.RuntimeError);
+});
+
+
+// ---- host env/args/write_stdout (wasm/examples/hostenv.paw) ----
+// Same source compiles on x86-64; tests/wasm_hostenv_parity.sh
+// diffs native stdout against wasm stdout byte for byte. Imports
+// are emitted only when used, so older hosts still load the
+// other modules above (9 imports, no env/arg/write_stdout).
+const hostenv = await load("wasm/examples/hostenv.wasm");
+check("hostenv main log matches x86-64 parity output", () => {
+  assert.equal(hostenv.ex.main(), 0);
+  assert.deepEqual(hostenv.log, ["hostenv parity", "orgia-67", "[]",
+    "fallback", "3", "alpha", "beta", "[][]", "alpha-orgia-67",
+    "", "8"]);
+});
+check("write_stdout adds no newline, raw bytes in order", () => {
+  assert.deepEqual(hostenv.raw, ["raw:", "beta", "!"]);
+});
+check("env/arg imports only in modules that use them", () => {
+  const names = (path) => WebAssembly.Module.imports(
+    new WebAssembly.Module(readFileSync(path))).map((i) => i.name);
+  assert.ok(names("wasm/examples/hostenv.wasm").includes("env_len"));
+  assert.ok(names("wasm/examples/hostenv.wasm").includes("arg_copy"));
+  assert.ok(!names("templeos-paw/wasm/templeos.wasm")
+    .includes("env_len"));
+  assert.equal(names("templeos-paw/wasm/templeos.wasm").length, 9);
 });
 
 console.log(`wasm tests: ${passed}/${passed} passed`);

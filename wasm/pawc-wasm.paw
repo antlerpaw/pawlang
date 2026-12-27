@@ -491,12 +491,22 @@ fn parse_program() -> void {
 // beep, timer_now_s, timer_ms, shr_u, div_u, rem_u. Line-based
 // include "file.paw"; splices another source file (path relative to
 // the including file) before lexing, so wasm/stdlib.paw is shared.
-// Still dying loudly here, not faked: file/arg/env/exec
-// builtins, write_stdout (no host import yet).
+// Host environment builtins work too, imported only when used
+// (so older hosts keep loading modules that never call them):
+// getenv(name) -> string (missing name is "", like x86-64),
+// arg_count() -> int, arg(i) -> string (missing/negative is "",
+// like x86-64), write_stdout(s) with no newline. The host ABI is
+// two calls per string (env_len/env_copy, arg_len/arg_copy): the
+// module allocates len+1 on its heap, the host copies exactly len
+// bytes, the module writes the NUL. Still dying loudly here, not
+// faked: file/exec/read_line/read_bytes/stdin_eof builtins.
 
 let cur_ret: int;
 let lit_offsets: int[];
 let arr_tmp_next: int;
+let use_getenv: bool;
+let use_args: bool;
+let use_write_stdout: bool;
 
 fn emit(line: string) -> void {
     out_text = out_text + line + "\n";
@@ -572,7 +582,9 @@ fn is_host_builtin(n: string) -> bool {
            n == "div_u" || n == "rem_u" || n == "str_ptr" ||
            n == "len" || n == "push" || n == "exit" ||
            n == "char_at" || n == "substr" || n == "chr" ||
-           n == "int_to_str" || n == "str_to_int";
+           n == "int_to_str" || n == "str_to_int" ||
+           n == "getenv" || n == "arg" || n == "arg_count" ||
+           n == "write_stdout";
 }
 
 fn expr_type(e: int) -> int {
@@ -608,8 +620,9 @@ fn expr_type(e: int) -> int {
             n == "peek8" || n == "timer_now_s" || n == "timer_ms" ||
             n == "shr_u" || n == "div_u" || n == "rem_u" ||
             n == "str_ptr" || n == "len" || n == "char_at" ||
-            n == "str_to_int") { return 1; }
-        if (n == "substr" || n == "chr" || n == "int_to_str") {
+            n == "str_to_int" || n == "arg_count") { return 1; }
+        if (n == "substr" || n == "chr" || n == "int_to_str" ||
+            n == "getenv" || n == "arg") {
             return 2;
         }
         if (n == "push") { return 0; }
@@ -728,6 +741,26 @@ fn gen_call(e: int) -> void {
         gen_args(node_a[e]);
         emit("    drop");
         emit("    unreachable");
+        return;
+    }
+    if (n == "getenv" || n == "write_stdout") {
+        if (node_a[e] < 0 || expr_type(node_a[e]) != 2) {
+            die("wasm backend: " + n + " needs a string first");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__" + n);
+        return;
+    }
+    if (n == "arg") {
+        if (node_a[e] < 0) {
+            die("wasm backend: arg(i) needs an index");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__arg");
+        return;
+    }
+    if (n == "arg_count") {
+        emit("    call $arg_count");
         return;
     }
     if (n == "fb_pixel" || n == "fb_clear" || n == "key_poll" ||
@@ -1724,6 +1757,114 @@ fn gen_runtime() -> void {
     }
 }
 
+// Scan every node for host-environment calls, so their imports
+// and wrappers are emitted only into modules that use them.
+fn scan_host_builtins() -> void {
+    use_getenv = false;
+    use_args = false;
+    use_write_stdout = false;
+    let i: int = 0;
+    while (i < len(node_kind)) {
+        if (node_kind[i] == 14) {
+            if (node_text[i] == "getenv") { use_getenv = true; }
+            if (node_text[i] == "arg" || node_text[i] == "arg_count") {
+                use_args = true;
+            }
+            if (node_text[i] == "write_stdout") {
+                use_write_stdout = true;
+            }
+        }
+        i = i + 1;
+    }
+}
+
+fn gen_host_runtime() -> void {
+    if (use_getenv) {
+        let lines: string[] = [
+            "  (func $__getenv (param i32) (result i32)",
+            "    (local i32 i32 i32)",
+            "    local.get 0",
+            "    call $__str_len",
+            "    local.set 1",
+            "    local.get 0",
+            "    local.get 1",
+            "    call $env_len",
+            "    local.set 2",
+            "    local.get 2",
+            "    i32.const 0",
+            "    i32.lt_s",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 2",
+            "    i32.const 1",
+            "    i32.add",
+            "    call $__alloc",
+            "    local.set 3",
+            "    local.get 0",
+            "    local.get 1",
+            "    local.get 3",
+            "    call $env_copy",
+            "    local.get 3",
+            "    local.get 2",
+            "    i32.add",
+            "    i32.const 0",
+            "    i32.store8",
+            "    local.get 3",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
+    if (use_args) {
+        let lines: string[] = [
+            "  (func $__arg (param i32) (result i32)",
+            "    (local i32 i32)",
+            "    local.get 0",
+            "    call $arg_len",
+            "    local.set 1",
+            "    local.get 1",
+            "    i32.const 0",
+            "    i32.lt_s",
+            "    if",
+            "    unreachable",
+            "    end",
+            "    local.get 1",
+            "    i32.const 1",
+            "    i32.add",
+            "    call $__alloc",
+            "    local.set 2",
+            "    local.get 0",
+            "    local.get 2",
+            "    call $arg_copy",
+            "    local.get 2",
+            "    local.get 1",
+            "    i32.add",
+            "    i32.const 0",
+            "    i32.store8",
+            "    local.get 2",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
+    if (use_write_stdout) {
+        let lines: string[] = [
+            "  (func $__write_stdout (param i32)",
+            "    local.get 0",
+            "    local.get 0",
+            "    call $__str_len",
+            "    call $write_stdout",
+            "    return",
+            "  )"
+        ];
+        let i: int = 0;
+        while (i < len(lines)) { emit(lines[i]); i = i + 1; }
+    }
+}
+
 fn gen_program() -> void {
     let i: int = 0;
     while (i < len(global_list)) {
@@ -1733,6 +1874,7 @@ fn gen_program() -> void {
         i = i + 1;
     }
     if (find_fn("main") < 0) { die("no main function"); }
+    scan_host_builtins();
     i = 0;
     while (i < len(global_list)) {
         collect_literals(global_list[i]);
@@ -1774,9 +1916,34 @@ fn gen_program() -> void {
          " (func $timer_now_s (result i32)))");
     emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
          "timer_ms" + chr(34) + " (func $timer_ms (result i32)))");
+    if (use_getenv) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "env_len" + chr(34) +
+             " (func $env_len (param i32 i32) (result i32)))");
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "env_copy" + chr(34) +
+             " (func $env_copy (param i32 i32 i32)))");
+    }
+    if (use_args) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "arg_count" + chr(34) +
+             " (func $arg_count (result i32)))");
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "arg_len" + chr(34) +
+             " (func $arg_len (param i32) (result i32)))");
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "arg_copy" + chr(34) +
+             " (func $arg_copy (param i32 i32)))");
+    }
+    if (use_write_stdout) {
+        emit("  (import " + chr(34) + "env" + chr(34) + " " + chr(34) +
+             "write_stdout" + chr(34) +
+             " (func $write_stdout (param i32 i32)))");
+    }
     emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 4)");
     emit("  (global $__heap (mut i32) (i32.const 65536))");
     gen_runtime();
+    gen_host_runtime();
     i = 0;
     while (i < len(global_list)) {
         let g: int = global_list[i];

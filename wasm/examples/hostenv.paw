@@ -1,0 +1,32 @@
+// hostenv.paw - host environment parity probes for both backends.
+// Same source compiles with the x86-64 backend and pawc-wasm.
+// Native: PAW_TEST_ENV=orgia-67 ./hostenv alpha beta
+// Wasm host provides the same env var and argv [hostenv alpha beta].
+// Missing env names and missing/negative args read as "" on both,
+// write_stdout adds no newline on either. See
+// tests/wasm_hostenv_parity.sh and tests/wasm_test.mjs.
+
+fn env_or(name: string, fallback: string) -> string {
+    let v: string = getenv(name);
+    if (len(v) == 0) { return fallback; }
+    return v;
+}
+
+fn main() -> int {
+    print("hostenv parity");
+    print(getenv("PAW_TEST_ENV"));
+    print("[" + getenv("PAW_TEST_MISSING_67") + "]");
+    print(env_or("PAW_TEST_MISSING_67", "fallback"));
+    print(arg_count());
+    print(arg(1));
+    print(arg(2));
+    print("[" + arg(99) + "][" + arg(-1) + "]");
+    let joined: string = arg(1) + "-" + getenv("PAW_TEST_ENV");
+    print(joined);
+    write_stdout("raw:");
+    write_stdout(arg(2));
+    write_stdout("!");
+    print("");
+    print(len(getenv("PAW_TEST_ENV")));
+    return 0;
+}
