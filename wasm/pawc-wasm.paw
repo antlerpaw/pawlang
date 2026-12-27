@@ -35,6 +35,7 @@ let local_names: string[];
 let local_types: int[];
 let literals: string[];
 let out_text: string;
+let out_chunks: string[];
 let label_counter: int;
 let push_depth: int;
 
@@ -63,6 +64,7 @@ fn init_globals() -> void {
     local_types = [];
     literals = [];
     out_text = "";
+    out_chunks = [];
     label_counter = 0;
     push_depth = 0;
 }
@@ -542,8 +544,28 @@ let use_read_file: bool;
 let use_write_file: bool;
 let use_exec: bool;
 
+// Chunked output: appending to one growing string leaks O(n^2)
+// bytes under the bump/no-GC runtime and OOMs on large programs
+// (PawBrowser with CSS+JS engines). Collect chunks, join pairwise.
+fn join_chunks(chunks: string[]) -> string {
+    let cur: string[] = chunks;
+    while (len(cur) > 1) {
+        let next: string[] = [];
+        let i: int = 0;
+        while (i < len(cur)) {
+            if (i + 1 < len(cur)) {
+                push(next, cur[i] + cur[i + 1]);
+            } else { push(next, cur[i]); }
+            i = i + 2;
+        }
+        cur = next;
+    }
+    if (len(cur) == 0) { return ""; }
+    return cur[0];
+}
+
 fn emit(line: string) -> void {
-    out_text = out_text + line + "\n";
+    push(out_chunks, line + "\n");
 }
 
 fn literal_index(s: string) -> int {
@@ -2601,7 +2623,7 @@ fn dir_of(path: string) -> string {
 
 fn expand_includes(text: string, dir: string, depth: int) -> string {
     if (depth > 8) { die("include nested too deep"); }
-    let result: string = "";
+    let chunks: string[] = [];
     let i: int = 0;
     while (i < len(text)) {
         let j: int = i;
@@ -2614,14 +2636,14 @@ fn expand_includes(text: string, dir: string, depth: int) -> string {
             if (k >= len(line)) { die("bad include line: " + line); }
             let inc: string = substr(line, 9, k - 9);
             let body: string = read_file(dir + inc);
-            result = result +
-                expand_includes(body, dir + dir_of(inc), depth + 1) + "\n";
+            push(chunks,
+                expand_includes(body, dir + dir_of(inc), depth + 1) + "\n");
         } else {
-            result = result + line + "\n";
+            push(chunks, line + "\n");
         }
         i = j + 1;
     }
-    return result;
+    return join_chunks(chunks);
 }
 
 fn main() -> int {
@@ -2646,6 +2668,7 @@ fn main() -> int {
     lex();
     parse_program();
     gen_program();
+    out_text = join_chunks(out_chunks);
     if (arg_count() >= 4 && arg(2) == "-o") {
         return write_file(arg(3), out_text);
     }

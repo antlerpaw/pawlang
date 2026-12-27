@@ -327,13 +327,16 @@ Plan and limits: `docs/WASM-TEMPLEOS-PLAN.md`.
 `browser/` is PawBrowser, a web browser written in PawLang on
 wasm: HTML parser subset, DOM, word-wrap layout, link hit
 testing and relative URL resolution, address bar editor and all
-rendering in `browser/browser.paw`; the host page only fetches
-bytes, blits pixels and forwards input. Live:
+rendering in `browser/browser.paw`, CSS subset in
+`browser/css.paw`, and a JavaScript engine (lexer, parser,
+interpreter) in `browser/js.paw`, all PawLang; the host page
+only fetches bytes, blits pixels and forwards input. Live:
 https://antlerpaw.github.io/pawlang/browser/ - details and
-honest gaps (no JS engine yet, no CSS yet, CORS, 12 KB cap) in
+honest gaps (JS/CSS subsets, CORS, 12 KB cap) in
 `browser/README.md`. New wasm builtin `str_from_buf(ptr, len)`
 copies bytes out of linear memory into a string. PL:
-przegladarka w PawLang. SZ: c!PawBrowser PL;host=fetch+fb;JS=-;CSS=-
+przegladarka w PawLang z CSS i silnikiem JS. SZ: c!PawBrowser
+PL;host=fetch+fb;CSS+JS PL;CORS ER honest
 
 ## Limitations (honest list)
 

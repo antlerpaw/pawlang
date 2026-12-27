@@ -18,7 +18,8 @@
 <body>
 <h1>PawBrowser</h1>
 <p>EN: a browser written in PawLang (parser, DOM, layout, links,
-address bar, CSS subset, JS engine slice) compiled to
+address bar, CSS subset, JS engine: lexer/parser/interpreter)
+compiled to
 WebAssembly. This page is thin host glue: fetch bytes, blit
 pixels, forward keys/taps. Same-origin demo always works;
 cross-origin sites without CORS headers show an honest error
@@ -128,6 +129,14 @@ fetch("browser.wasm").then(r => r.arrayBuffer())
     memory = instance.exports.memory;
     ex = instance.exports;
     ex.main();
+    // ?url=... deep link (e.g. ?url=paw://demo/index.html)
+    const start = new URLSearchParams(location.search).get("url");
+    if (start) {
+      const bytes = new TextEncoder().encode(start + "\0");
+      const ptr = ex.browser_input_ptr() + ex.browser_input_cap();
+      new Uint8Array(memory.buffer).set(bytes, ptr);
+      ex.browser_set_url(ptr);
+    }
     loop();
   });
 </script>

@@ -11,8 +11,13 @@
 // only: puts fetched bytes into the input buffer, calls frame /
 // click / scroll, blits fb_pixel to a canvas and forwards keys.
 // It contains no parsing, layout or navigation logic. Fetch and
-// TLS are the host's, like every wasm program; a PawLang TLS and
-// a PawLang JavaScript engine are the next stages, not faked here.
+// TLS are the host's, like every wasm program. The CSS subset
+// (css.paw) and the JavaScript engine - lexer, parser and
+// interpreter (js.paw) - are PawLang too. CORS is the host
+// browser's same-origin policy: blocked cross-origin fetches
+// show an honest PL/EN/SZ error page, same-origin demo pages
+// live in demo/, and PROXY.md specifies an own proxy; no public
+// proxy is used. A PawLang TLS is a later stage, not faked.
 //
 // Host ABI:
 //   browser_input_ptr() / browser_input_cap()
@@ -38,27 +43,31 @@ fn browser_input_cap() -> int { return 12288; }
 let dom_kind: int[];
 let dom_text: string[];
 let dom_href: string[];
-let dom_color: int[]; // CSS color or -1
-
-// CSS subset: tag selectors, color, body background
-let css_sel: string[];
-let css_color: int[];
+let dom_color: int[]; // CSS color or -1 (css.paw)
+let dom_bg: int[];
+let dom_scale: int[];  // 0 = kind default, else glyph scale 1..4
+let dom_align: int[];  // 0 left, 1 center, 2 right
+let dom_bold: int[];
+let dom_hidden: int[];
+let dom_chain: string[];  // ancestor chain for CSS matching
+let dom_inline: string[]; // inline style attribute
 let page_bg: int = 16775918;
-let pending_color: int = -1;
-let ctx_raw: int = 0; // 1 style, 2 script
-let raw_buf: string = "";
-// JS engine slice state
-let js_name: string[];
-let js_val: int[];
-let js_str: string[];
-let js_count: int = 0;
+let ctx_script: int = 0; // inside <script>: capture, then run
+let ctx_style: int = 0;  // inside <style>: capture as CSS
+let stack_tag: string[];
+let stack_cls: string[];
+let stack_id: string[];
+let stack_inline: string[];
 
 // ---------- layout lines ----------
 let line_text: string[];
 let line_kind: int[];
 let line_link: int[];   // index into dom_* of the link, or -1
 let line_color: int[];
-let cur_line_color: int = -1;
+let line_bg: int[];
+let line_scale: int[];
+let line_align: int[];
+let line_bold: int[];
 
 let page_title: string = "PawBrowser";
 let cur_url: string = "paw://home";
@@ -77,7 +86,7 @@ let ctx_h: int = 0;        // 1 or 2 inside h1/h2/h3
 let ctx_li: int = 0;
 let ctx_title: int = 0;
 let ctx_href: string = ""; // non-empty inside <a href=...>
-let skip_depth: int = 0;   // inside script/style
+// (script/style capture state: ctx_script / ctx_style above)
 
 fn byte_at(i: int) -> int { return peek8(src_ptr + i); }
 
@@ -124,248 +133,49 @@ fn lower_str(s: string) -> string {
     return out;
 }
 
-// ---------- CSS subset + JS engine slice (PawLang) ----------
-fn hex_val(c: int) -> int {
-    if (c >= 48 && c <= 57) { return c - 48; }
-    if (c >= 97 && c <= 102) { return c - 87; }
-    if (c >= 65 && c <= 70) { return c - 55; }
-    return -1;
-}
-fn parse_color(v0: string) -> int {
-    let v: string = lower_str(trim(v0));
-    if (v == "red") { return 16711680; }
-    if (v == "green") { return 32768; }
-    if (v == "blue") { return 255; }
-    if (v == "orange") { return 16744448; }
-    if (v == "pink") { return 16761035; }
-    if (v == "purple") { return 8388736; }
-    if (v == "black") { return 0; }
-    if (v == "white") { return 16777215; }
-    if (v == "gray" || v == "grey") { return 8421504; }
-    if (v == "yellow") { return 16776960; }
-    if (len(v) == 7 && char_at(v, 0) == 35) {
-        let out: int = 0;
-        let i: int = 1;
-        while (i < 7) {
-            let h: int = hex_val(char_at(v, i));
-            if (h < 0) { return -1; }
-            out = out * 16 + h;
-            i = i + 1;
-        }
-        return out;
-    }
-    if (len(v) == 4 && char_at(v, 0) == 35) {
-        let r: int = hex_val(char_at(v, 1));
-        let g: int = hex_val(char_at(v, 2));
-        let b: int = hex_val(char_at(v, 3));
-        if (r < 0 || g < 0 || b < 0) { return -1; }
-        return (r * 17) * 65536 + (g * 17) * 256 + b * 17;
-    }
-    return -1;
-}
-fn css_decl(body: string, prop: string) -> string {
-    let low: string = lower_str(body);
-    let at: int = find_sub(low, prop + ":", 0);
-    if (at < 0) { return ""; }
-    let start: int = at + len(prop) + 1;
-    let end: int = find_sub(body, ";", start);
-    if (end < 0) { end = len(body); }
-    return trim(substr(body, start, end - start));
-}
-fn parse_css(src: string) -> void {
-    let i: int = 0;
-    while (i < len(src)) {
-        let open: int = find_sub(src, "{", i);
-        if (open < 0) { return; }
-        let close: int = find_sub(src, "}", open);
-        if (close < 0) { return; }
-        let sel: string = lower_str(trim(substr(src, i, open - i)));
-        let body: string = substr(src, open + 1, close - open - 1);
-        let col: int = parse_color(css_decl(body, "color"));
-        let bg: int = parse_color(css_decl(body, "background"));
-        if (sel == "body" && bg >= 0) { page_bg = bg; }
-        if (len(sel) > 0 && col >= 0) {
-            push(css_sel, sel);
-            push(css_color, col);
-        }
-        i = close + 1;
-    }
-}
-fn css_for(kind: int) -> int {
-    let sel: string = "";
-    if (kind == 1) { sel = "h1"; }
-    if (kind == 2) { sel = "h2"; }
-    if (kind == 3) { sel = "p"; }
-    if (kind == 4) { sel = "a"; }
-    if (kind == 5) { sel = "li"; }
-    let found: int = -1;
-    let i: int = 0;
-    while (i < len(css_sel)) {
-        if (css_sel[i] == sel) { found = css_color[i]; }
-        i = i + 1;
-    }
-    return found;
-}
-fn js_set(name: string, val: int, str: string) -> void {
-    let i: int = 0;
-    while (i < len(js_name)) {
-        if (js_name[i] == name) {
-            js_val[i] = val; js_str[i] = str; return;
-        }
-        i = i + 1;
-    }
-    push(js_name, name); push(js_val, val); push(js_str, str);
-}
-fn js_get(name: string) -> int {
-    let i: int = 0;
-    while (i < len(js_name)) {
-        if (js_name[i] == name) { return i; }
-        i = i + 1;
-    }
-    return -1;
-}
-fn is_digit(c: int) -> int {
-    if (c >= 48 && c <= 57) { return 1; }
-    return 0;
-}
-// Numeric term: number, var, or a*b / a/b / a-b (bounded, no eval)
-fn js_num(term0: string) -> int {
-    let term: string = trim(term0);
-    let i: int = 1;
-    while (i < len(term)) {
-        let c: int = char_at(term, i);
-        if (c == 42 || c == 47 || c == 45) {
-            let a: int = js_num(substr(term, 0, i));
-            let b: int = js_num(substr(term, i + 1, len(term) - i - 1));
-            if (c == 42) { return a * b; }
-            if (c == 45) { return a - b; }
-            if (b == 0) { return 0; }
-            return a / b;
-        }
-        i = i + 1;
-    }
-    if (len(term) > 0 && (is_digit(char_at(term, 0)) == 1 ||
-        char_at(term, 0) == 45)) { return str_to_int(term); }
-    let idx: int = js_get(term);
-    if (idx >= 0) { return js_val[idx]; }
-    return 0;
-}
-// Expression: terms joined by + outside quotes; string or number
-fn js_expr(expr: string) -> string {
+// ---------- DOM building ----------
+fn current_chain() -> string {
     let out: string = "";
-    let start: int = 0;
     let i: int = 0;
-    let in_q: int = 0;
-    while (i <= len(expr)) {
-        let split: int = 0;
-        if (i == len(expr)) { split = 1; }
-        else {
-            let c: int = char_at(expr, i);
-            if (c == 34 || c == 39) {
-                if (in_q == c) { in_q = 0; }
-                else { if (in_q == 0) { in_q = c; } }
-            }
-            if (c == 43 && in_q == 0) { split = 1; }
+    while (i < len(stack_tag)) {
+        if (i > 0) { out = out + ";"; }
+        out = out + stack_tag[i];
+        if (len(stack_cls[i]) > 0) {
+            out = out + "." + stack_cls[i];
         }
-        if (split == 1) {
-            let term: string = trim(substr(expr, start, i - start));
-            if (len(term) >= 2 && (char_at(term, 0) == 34 ||
-                char_at(term, 0) == 39)) {
-                out = out + substr(term, 1, len(term) - 2);
-            } else {
-                let idx: int = js_get(term);
-                if (idx >= 0 && len(js_str[idx]) > 0) {
-                    out = out + js_str[idx];
-                } else { out = out + int_to_str(js_num(term)); }
-            }
-            start = i + 1;
+        if (len(stack_id[i]) > 0) {
+            out = out + "#" + stack_id[i];
         }
         i = i + 1;
     }
     return out;
 }
-fn js_stmt(stmt0: string) -> void {
-    let stmt: string = trim(stmt0);
-    if (len(stmt) == 0) { return; }
-    let prefixes: string = "";
-    let kind: int = 0;
-    if (starts_with(stmt, "document.write(") == 1) { kind = 1; }
-    if (starts_with(stmt, "alert(") == 1) { kind = 2; }
-    if (starts_with(stmt, "console.log(") == 1) { kind = 3; }
-    if (kind > 0) {
-        let open: int = find_sub(stmt, "(", 0);
-        let close: int = len(stmt) - 1;
-        while (close > open && char_at(stmt, close) != 41) {
-            close = close - 1;
-        }
-        let val: string = js_expr(substr(stmt, open + 1,
-                                          close - open - 1));
-        js_count = js_count + 1;
-        dom_push(9, "[js] " + val, "");
-        return;
+
+fn current_inline() -> string {
+    let i: int = len(stack_inline) - 1;
+    while (i >= 0) {
+        if (len(stack_inline[i]) > 0) { return stack_inline[i]; }
+        i = i - 1;
     }
-    if (starts_with(stmt, "document.title") == 1) {
-        let eq: int = find_sub(stmt, "=", 0);
-        if (eq > 0) {
-            page_title = js_expr(substr(stmt, eq + 1,
-                                        len(stmt) - eq - 1));
-        }
-        return;
-    }
-    if (starts_with(stmt, "let ") == 1 ||
-        starts_with(stmt, "var ") == 1) {
-        stmt = trim(substr(stmt, 4, len(stmt) - 4));
-    }
-    if (starts_with(stmt, "const ") == 1) {
-        stmt = trim(substr(stmt, 6, len(stmt) - 6));
-    }
-    let eq2: int = find_sub(stmt, "=", 0);
-    if (eq2 > 0) {
-        let name: string = trim(substr(stmt, 0, eq2));
-        let rhs: string = trim(substr(stmt, eq2 + 1,
-                                       len(stmt) - eq2 - 1));
-        if (len(rhs) >= 2 && (char_at(rhs, 0) == 34 ||
-            char_at(rhs, 0) == 39) &&
-            find_sub(rhs, "+", 0) < 0) {
-            js_set(name, 0, substr(rhs, 1, len(rhs) - 2));
-        } else {
-            js_set(name, js_num(rhs), "");
-        }
-    }
-}
-fn eval_js(src: string) -> void {
-    let start: int = 0;
-    let i: int = 0;
-    let in_q: int = 0;
-    let steps: int = 0;
-    while (i <= len(src) && steps < 200) {
-        let split: int = 0;
-        if (i == len(src)) { split = 1; }
-        else {
-            let c: int = char_at(src, i);
-            if (c == 34 || c == 39) {
-                if (in_q == c) { in_q = 0; }
-                else { if (in_q == 0) { in_q = c; } }
-            }
-            if (c == 59 && in_q == 0) { split = 1; }
-        }
-        if (split == 1) {
-            js_stmt(substr(src, start, i - start));
-            steps = steps + 1;
-            start = i + 1;
-        }
-        i = i + 1;
-    }
+    return "";
 }
 
-// ---------- DOM building ----------
 fn dom_push(kind: int, text: string, href: string) -> void {
     push(dom_kind, kind);
     push(dom_text, text);
     push(dom_href, href);
-    if (pending_color >= 0) { push(dom_color, pending_color); }
-    else { push(dom_color, css_for(kind)); }
+    push(dom_color, -1);
+    push(dom_bg, -1);
+    push(dom_scale, 0);
+    push(dom_align, 0);
+    push(dom_bold, 0);
+    push(dom_hidden, 0);
+    push(dom_chain, current_chain());
+    push(dom_inline, current_inline());
 }
+
+include "css.paw";
+include "js.paw";
 
 fn flush_text() -> void {
     poke8(43008 + cur_len, 0);
@@ -373,7 +183,6 @@ fn flush_text() -> void {
     cur_len = 0;
     let t: string = trim(raw);
     if (len(t) == 0) { return; }
-    let saved_pending: int = pending_color;
     if (ctx_title == 1) {
         page_title = t;
         dom_push(6, t, "");
@@ -387,13 +196,18 @@ fn flush_text() -> void {
 }
 
 fn append_char(c: int) -> void {
-    if (ctx_raw > 0) {
-        if (len(raw_buf) < 3000 && c >= 32 && c < 127) {
-            raw_buf = raw_buf + chr(c);
+    if (ctx_script > 0) {
+        if (len(js_page_src) < 8000 && c < 128) {
+            js_page_src = js_page_src + chr(c);
         }
         return;
     }
-    if (skip_depth > 0) { return; }
+    if (ctx_style > 0) {
+        if (len(css_src) < 8000 && c < 128) {
+            css_src = css_src + chr(c);
+        }
+        return;
+    }
     if (cur_len >= 2000) { flush_text(); }
     if (is_space(c) == 1) {
         if (cur_len > 0 && peek8(43008 + cur_len - 1) != 32) {
@@ -497,25 +311,58 @@ fn handle_tag(raw: string) -> void {
     let closing: int = 0;
     if (len(raw) > 0 && char_at(raw, 0) == 47) { closing = 1; }
     let name: string = tag_name(raw);
-    if (name == "script" || name == "style") {
+    if (name == "script") {
         flush_text();
-        if (closing == 0) {
-            if (name == "style") { ctx_raw = 1; }
-            else { ctx_raw = 2; }
-            raw_buf = "";
-        } else {
-            if (ctx_raw == 1) { parse_css(raw_buf); }
-            if (ctx_raw == 2) { eval_js(raw_buf); }
-            ctx_raw = 0;
-            raw_buf = "";
+        if (closing == 0) { ctx_script = ctx_script + 1; }
+        else {
+            if (ctx_script > 0) { ctx_script = ctx_script - 1; }
+            js_page_src = js_page_src + chr(10);
         }
         return;
     }
-    if (skip_depth > 0) { return; }
-    let inline: string = attr_value(raw, "style");
-    if (len(inline) > 0 && closing == 0) {
-        let ic: int = parse_color(css_decl(inline, "color"));
-        if (ic >= 0) { pending_color = ic; }
+    if (name == "style") {
+        flush_text();
+        if (closing == 0) { ctx_style = ctx_style + 1; }
+        else {
+            if (ctx_style > 0) { ctx_style = ctx_style - 1; }
+        }
+        return;
+    }
+    if (ctx_script > 0 || ctx_style > 0) { return; }
+    // element stack for CSS ancestor chains; flush before pop
+    // so a closing element still styles its own text
+    flush_text();
+    if (closing == 1) {
+        let i: int = len(stack_tag) - 1;
+        let found: int = -1;
+        while (i >= 0 && found < 0) {
+            if (stack_tag[i] == name) { found = i; }
+            i = i - 1;
+        }
+        if (found >= 0) {
+            while (len(stack_tag) > found) {
+                let a: string = pop(stack_tag);
+                let b: string = pop(stack_cls);
+                let c: string = pop(stack_id);
+                let d: string = pop(stack_inline);
+            }
+        }
+    } else {
+        let self_close: int = 0;
+        if (len(raw) > 0 && char_at(raw, len(raw) - 1) == 47) {
+            self_close = 1;
+        }
+        if (self_close == 0 && name != "br" && name != "hr" &&
+            name != "img" && name != "meta" && name != "link" &&
+            name != "input" && len(name) > 0) {
+            push(stack_tag, name);
+            let cls: string = attr_value(raw, "class");
+            let sp: int = find_sub(cls, " ", 0);
+            if (sp > 0) { cls = substr(cls, 0, sp); }
+            push(stack_cls, cls);
+            push(stack_id, attr_value(raw, "id"));
+            push(stack_inline, attr_value(raw, "style"));
+        }
     }
     if (name == "title") {
         flush_text();
@@ -553,12 +400,24 @@ fn handle_tag(raw: string) -> void {
         else { dom_push(7, "[img]", ""); }
         return;
     }
-    if (is_block(name) == 1) {
-        flush_text();
-        if (closing == 1) { pending_color = -1; }
-        return;
-    }
+    if (is_block(name) == 1) { flush_text(); return; }
     // inline tags (b, i, span, code, ...) change nothing
+}
+
+// At src[i] == '<': is this the </script or </style that ends
+// the current raw-text capture?
+fn raw_close_at(i: int) -> int {
+    if (i + 2 >= src_len || byte_at(i + 1) != 47) { return 0; }
+    let name: string = "";
+    let j: int = i + 2;
+    while (j < src_len && j < i + 10) {
+        let c: int = lower_c(byte_at(j));
+        if (c >= 97 && c <= 122) { name = name + chr(c); j = j + 1; }
+        else { j = src_len; }
+    }
+    if (ctx_script > 0 && name == "script") { return 1; }
+    if (ctx_style > 0 && name == "style") { return 1; }
+    return 0;
 }
 
 fn parse_html(ptr: int, n: int) -> void {
@@ -566,29 +425,38 @@ fn parse_html(ptr: int, n: int) -> void {
     dom_text = [];
     dom_href = [];
     dom_color = [];
-    css_sel = [];
-    css_color = [];
+    dom_bg = [];
+    dom_scale = [];
+    dom_align = [];
+    dom_bold = [];
+    dom_hidden = [];
+    dom_chain = [];
+    dom_inline = [];
+    stack_tag = [];
+    stack_cls = [];
+    stack_id = [];
+    stack_inline = [];
+    css_reset();
+    js_page_src = "";
     page_bg = 16775918;
-    pending_color = -1;
-    ctx_raw = 0;
-    raw_buf = "";
-    js_name = [];
-    js_val = [];
-    js_str = [];
-    js_count = 0;
     page_title = "PawBrowser";
     cur_len = 0;
     ctx_h = 0;
     ctx_li = 0;
     ctx_title = 0;
     ctx_href = "";
-    skip_depth = 0;
+    ctx_script = 0;
+    ctx_style = 0;
     src_ptr = ptr;
     src_len = n;
     let i: int = 0;
     while (i < src_len) {
         let c: int = byte_at(i);
-        if (c == 60) {
+        if ((ctx_script > 0 || ctx_style > 0) &&
+            raw_close_at(i) == 0) {
+            append_char(c);
+            i = i + 1;
+        } else { if (c == 60) {
             // comment <!-- ... -->
             if (i + 3 < src_len && byte_at(i + 1) == 33 &&
                 byte_at(i + 2) == 45 && byte_at(i + 3) == 45) {
@@ -631,17 +499,31 @@ fn parse_html(ptr: int, n: int) -> void {
         } else {
             append_char(c);
             i = i + 1;
-        } } }
+        } } } }
     }
     flush_text();
+    css_apply_all();
+    js_run_page();
     layout();
 }
 
 // ---------- layout: word wrap into lines ----------
-fn wrap_width(kind: int) -> int {
-    if (kind == 1) { return 36; }
-    if (kind == 2) { return 48; }
-    return 74;
+fn kind_scale_default(kind: int) -> int {
+    if (kind == 1) { return 4; }
+    if (kind == 2) { return 3; }
+    return 2;
+}
+
+fn node_scale(idx: int) -> int {
+    if (dom_scale[idx] > 0) { return dom_scale[idx]; }
+    return kind_scale_default(dom_kind[idx]);
+}
+
+fn wrap_width(kind: int, scale: int) -> int {
+    if (scale <= 1) { return 120; }
+    if (scale == 2) { return 74; }
+    if (scale == 3) { return 48; }
+    return 36;
 }
 
 fn line_height(kind: int) -> int {
@@ -651,23 +533,41 @@ fn line_height(kind: int) -> int {
     return 16;
 }
 
-fn push_line(text: string, kind: int, link: int) -> void {
+fn line_height_at(i: int) -> int {
+    if (line_kind[i] == 0) { return 8; }
+    if (line_kind[i] == 8) { return 14; }
+    return 5 * line_scale[i] + 6;
+}
+
+fn push_line(text: string, kind: int, link: int, idx: int) -> void {
     push(line_text, text);
     push(line_kind, kind);
     push(line_link, link);
-    push(line_color, cur_line_color);
+    if (idx >= 0) {
+        push(line_color, dom_color[idx]);
+        push(line_bg, dom_bg[idx]);
+        push(line_scale, node_scale(idx));
+        push(line_align, dom_align[idx]);
+        push(line_bold, dom_bold[idx]);
+    } else {
+        push(line_color, -1);
+        push(line_bg, -1);
+        push(line_scale, 2);
+        push(line_align, 0);
+        push(line_bold, 0);
+    }
 }
 
 fn wrap_node(idx: int) -> void {
-    cur_line_color = dom_color[idx];
+    if (dom_hidden[idx] == 1) { return; }
     let kind: int = dom_kind[idx];
     let text: string = dom_text[idx];
     let link: int = -1;
     if (kind == 4) { link = idx; }
-    if (kind == 8) { push_line("", 8, -1); return; }
+    if (kind == 8) { push_line("", 8, -1, idx); return; }
     let prefix: string = "";
     if (kind == 5) { prefix = "- "; }
-    let width: int = wrap_width(kind) - len(prefix);
+    let width: int = wrap_width(kind, node_scale(idx)) - len(prefix);
     // Lines are substrings of the node text: no per-word concat,
     // so a 12K page does not leak O(n^2) heap while wrapping.
     let line_start: int = 0;
@@ -679,12 +579,12 @@ fn wrap_node(idx: int) -> void {
         if (j - i > width) {
             if (line_end > line_start) {
                 push_line(prefix + substr(text, line_start,
-                          line_end - line_start), kind, link);
+                          line_end - line_start), kind, link, idx);
                 prefix = "  ";
             }
             let k: int = i;
             while (j - k > width) {
-                push_line(prefix + substr(text, k, width), kind, link);
+                push_line(prefix + substr(text, k, width), kind, link, idx);
                 prefix = "  ";
                 k = k + width;
             }
@@ -698,7 +598,7 @@ fn wrap_node(idx: int) -> void {
                 if (j - line_start <= width) { line_end = j; }
                 else {
                     push_line(prefix + substr(text, line_start,
-                              line_end - line_start), kind, link);
+                              line_end - line_start), kind, link, idx);
                     prefix = "  ";
                     line_start = i;
                     line_end = j;
@@ -709,10 +609,10 @@ fn wrap_node(idx: int) -> void {
     }
     if (line_end > line_start) {
         push_line(prefix + substr(text, line_start,
-                  line_end - line_start), kind, link);
+                  line_end - line_start), kind, link, idx);
     }
     if (kind == 1 || kind == 2 || kind == 3 || kind == 5) {
-        push_line("", 0, -1);
+        push_line("", 0, -1, -1);
     }
 }
 
@@ -721,6 +621,10 @@ fn layout() -> void {
     line_kind = [];
     line_link = [];
     line_color = [];
+    line_bg = [];
+    line_scale = [];
+    line_align = [];
+    line_bold = [];
     let i: int = 0;
     while (i < len(dom_kind)) {
         if (dom_kind[i] != 6) { wrap_node(i); }
@@ -733,8 +637,7 @@ fn content_height() -> int {
     let h: int = 0;
     let i: int = 0;
     while (i < len(line_kind)) {
-        if (line_kind[i] == 0) { h = h + 8; }
-        else { h = h + line_height(line_kind[i]); }
+        h = h + line_height_at(i);
         i = i + 1;
     }
     return h;
@@ -833,11 +736,6 @@ fn kind_color(kind: int) -> int {
     return 1118481;                      // near black #111111
 }
 
-fn kind_scale(kind: int) -> int {
-    if (kind == 1) { return 4; }
-    if (kind == 2) { return 3; }
-    return 2;
-}
 
 fn render(tick: int) -> void {
     fb_clear(page_bg);
@@ -874,18 +772,33 @@ fn render(tick: int) -> void {
     let i: int = 0;
     while (i < len(line_kind)) {
         let kind: int = line_kind[i];
-        let h: int = 8;
-        if (kind != 0) { h = line_height(kind); }
+        let h: int = line_height_at(i);
         if (y + h > 68 && y < 480 && kind != 0) {
+            if (line_bg[i] >= 0) {
+                draw_rect(6, y, 628, h, line_bg[i]);
+            }
             if (kind == 8) {
                 draw_rect(12, y + 6, 616, 2, 11184810);
             } else {
                 let lc: int = kind_color(kind);
                 if (line_color[i] >= 0) { lc = line_color[i]; }
-                draw_text(12, y + 2, line_text[i], kind_scale(kind),
-                          lc);
+                let scale: int = line_scale[i];
+                let tw: int = len(line_text[i]) * 4 * scale;
+                let tx: int = 12;
+                if (line_align[i] == 1) {
+                    tx = (640 - tw) / 2;
+                    if (tx < 12) { tx = 12; }
+                }
+                if (line_align[i] == 2) {
+                    tx = 628 - tw;
+                    if (tx < 12) { tx = 12; }
+                }
+                draw_text(tx, y + 2, line_text[i], scale, lc);
+                if (line_bold[i] == 1) {
+                    draw_text(tx + 1, y + 2, line_text[i], scale, lc);
+                }
                 if (kind == 4) {
-                    draw_rect(12, y + 13, len(line_text[i]) * 8, 1,
+                    draw_rect(tx, y + 2 + 5 * scale + 1, tw, 1,
                               kind_color(4));
                 }
             }
@@ -1012,8 +925,7 @@ fn browser_click(x: int, y: int) -> int {
     let ly: int = 74 - scroll_y;
     let i: int = 0;
     while (i < len(line_kind)) {
-        let h: int = 8;
-        if (line_kind[i] != 0) { h = line_height(line_kind[i]); }
+        let h: int = line_height_at(i);
         if (y >= ly && y < ly + h && line_link[i] >= 0) {
             let href: string = dom_href[line_link[i]];
             return go_to(resolve_url(cur_url, href));
@@ -1082,7 +994,42 @@ fn browser_node_color(i: int) -> int {
     if (i < 0 || i >= len(dom_color)) { return -2; }
     return dom_color[i];
 }
-fn browser_js_count() -> int { return js_count; }
+fn browser_js_count() -> int { return len(js_out); }
+fn browser_css_rules() -> int { return css_rule_count(); }
+fn browser_node_bg(i: int) -> int {
+    if (i < 0 || i >= len(dom_bg)) { return -2; }
+    return dom_bg[i];
+}
+fn browser_node_scale(i: int) -> int {
+    if (i < 0 || i >= len(dom_scale)) { return -1; }
+    return node_scale(i);
+}
+fn browser_node_align(i: int) -> int {
+    if (i < 0 || i >= len(dom_align)) { return -1; }
+    return dom_align[i];
+}
+fn browser_node_bold(i: int) -> int {
+    if (i < 0 || i >= len(dom_bold)) { return -1; }
+    return dom_bold[i];
+}
+fn browser_node_hidden(i: int) -> int {
+    if (i < 0 || i >= len(dom_hidden)) { return -1; }
+    return dom_hidden[i];
+}
+fn browser_js_error() -> string { return js_error; }
+fn browser_js_output_count() -> int { return len(js_out); }
+fn browser_js_output(i: int) -> string {
+    if (i < 0 || i >= len(js_out)) { return ""; }
+    return js_out[i];
+}
+// Run JS source in the page realm (tests / future devtools).
+// Returns the encoded last value, see js.paw.
+fn browser_js_run(src: string) -> string {
+    let v: string = js_run_source(src);
+    layout();
+    return v;
+}
+fn browser_js_reset() -> void { js_reset_all(); }
 fn browser_page_bg() -> int { return page_bg; }
 fn browser_status_code() -> int { return status_code; }
 fn browser_node_kind(i: int) -> int {
@@ -1119,10 +1066,27 @@ fn main() -> int {
     dom_text = [];
     dom_href = [];
     dom_color = [];
+    dom_bg = [];
+    dom_scale = [];
+    dom_align = [];
+    dom_bold = [];
+    dom_hidden = [];
+    dom_chain = [];
+    dom_inline = [];
+    stack_tag = [];
+    stack_cls = [];
+    stack_id = [];
+    stack_inline = [];
+    css_reset();
+    js_reset_all();
     line_text = [];
     line_kind = [];
     line_link = [];
     line_color = [];
+    line_bg = [];
+    line_scale = [];
+    line_align = [];
+    line_bold = [];
     let unused: int = go_to("paw://home");
     render(0);
     say("PawBrowser - PawLang browser on wasm");

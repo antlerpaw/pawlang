@@ -2,21 +2,33 @@
 <html><head><title>PawBrowser demo</title>
 <style>
 body { background: #fff0f6; }
-h1 { color: #aa0066; }
+h1 { color: #aa0066; text-align: center; }
 p { color: #224488; }
 a { color: orange; }
+.hot { color: red; font-weight: bold; }
+#big { font-size: 30px; background-color: #ffee00; }
+.gone { display: none; }
 </style></head>
 <body>
 <h1>Same-origin demo</h1>
 <p>This page is served from the same origin as PawBrowser, so
-no CORS block. The pink background, heading and paragraph
-colors come from the PawLang CSS subset.</p>
+no CORS block. Colors, centering and sizes come from the
+PawLang CSS subset (tag, class and id selectors).</p>
+<p class="hot">Class selector: red and bold.</p>
+<p id="big">Id selector: big on yellow.</p>
+<p class="gone">You should not see this (display none).</p>
 <p style="color:#008800">Inline style color works too.</p>
 <script>
-let paws = 6 * 7;
+function fib(n) {
+  if (n < 2) { return n; }
+  return fib(n - 1) + fib(n - 2);
+}
+let total = 0;
+for (let i = 1; i <= 10; i++) { total += i; }
 let who = "cwel";
-document.write("JS engine in PawLang: " + who + " counted " + paws + " paws");
-console.log("sum check " + (paws + 8));
+document.write("JS engine in PawLang: " + who +
+  " fib(12)=" + fib(12) + " sum1to10=" + total);
+console.log("console from PawLang JS: " + who.toUpperCase());
 document.title = "Demo JS OK";
 </script>
 <ul>

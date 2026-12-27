@@ -1,0 +1,346 @@
+// PawBrowser CSS subset, in PawLang (included by browser.paw).
+//
+// Supported, honestly a subset:
+//   selectors: tag, .class, #id, comma lists (no combinators,
+//   no pseudo classes, no @rules, no cascade specificity beyond
+//   specificity tag < class < id, source order inside each,
+//   outer ancestor first, inline style last)
+//   properties: color, background / background-color,
+//   font-size (px -> glyph scale 1..4), text-align
+//   (left/center/right), font-weight (bold/normal),
+//   display (none hides the node, anything else shows it)
+//   colors: #rgb, #rrggbb and a small named set
+// Anything else is parsed and ignored, never faked.
+//
+// Per-node results land in dom_color/dom_bg/dom_scale/
+// dom_align/dom_bold/dom_hidden (declared in browser.paw).
+// -1 color/bg and 0 scale mean "use the kind default".
+
+let css_src: string = "";
+let css_sel_kind: int[];   // 1 tag, 2 class, 3 id
+let css_sel: string[];
+let css_prop: string[];
+let css_val: string[];
+
+fn css_reset() -> void {
+    css_src = "";
+    css_sel_kind = [];
+    css_sel = [];
+    css_prop = [];
+    css_val = [];
+}
+
+fn css_rule_count() -> int { return len(css_sel); }
+
+// Split s on sep into out (parallel-array style: returns count,
+// parts readable via css_parts). PawLang has no tuple return.
+let css_parts: string[];
+fn split_into(s: string, sep: int) -> int {
+    css_parts = [];
+    let start: int = 0;
+    let i: int = 0;
+    while (i <= len(s)) {
+        if (i == len(s) || char_at(s, i) == sep) {
+            push(css_parts, substr(s, start, i - start));
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    return len(css_parts);
+}
+
+fn hex_val(c: int) -> int {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return -1;
+}
+
+// -2 = not a color we know.
+fn css_color(v0: string) -> int {
+    let v: string = lower_str(trim(v0));
+    if (len(v) > 0 && char_at(v, 0) == 35) {
+        if (len(v) == 4) {
+            let r: int = hex_val(char_at(v, 1));
+            let g: int = hex_val(char_at(v, 2));
+            let b: int = hex_val(char_at(v, 3));
+            if (r < 0 || g < 0 || b < 0) { return -2; }
+            return (r * 17) * 65536 + (g * 17) * 256 + b * 17;
+        }
+        if (len(v) == 7) {
+            let n: int = 0;
+            let i: int = 1;
+            while (i < 7) {
+                let h: int = hex_val(char_at(v, i));
+                if (h < 0) { return -2; }
+                n = n * 16 + h;
+                i = i + 1;
+            }
+            return n;
+        }
+        return -2;
+    }
+    if (v == "black") { return 0; }
+    if (v == "white") { return 16777215; }
+    if (v == "red") { return 16711680; }
+    if (v == "green") { return 32768; }
+    if (v == "lime") { return 65280; }
+    if (v == "blue") { return 255; }
+    if (v == "navy") { return 128; }
+    if (v == "orange") { return 16744448; }
+    if (v == "purple") { return 8388736; }
+    if (v == "pink") { return 16761035; }
+    if (v == "brown") { return 10824234; }
+    if (v == "yellow") { return 16776960; }
+    if (v == "gray" || v == "grey") { return 8421504; }
+    if (v == "teal") { return 32896; }
+    if (v == "maroon") { return 8388608; }
+    if (v == "transparent") { return -1; }
+    return -2;
+}
+
+// Leading integer of s (for font-size: 24px), -1 if none.
+fn css_px(v0: string) -> int {
+    let v: string = trim(v0);
+    let n: int = 0;
+    let seen: int = 0;
+    let i: int = 0;
+    while (i < len(v) && char_at(v, i) >= 48 && char_at(v, i) <= 57) {
+        n = n * 10 + (char_at(v, i) - 48);
+        seen = 1;
+        i = i + 1;
+    }
+    if (seen == 0) { return -1; }
+    return n;
+}
+
+fn css_scale_for_px(px: int) -> int {
+    if (px < 0) { return 0; }
+    if (px <= 11) { return 1; }
+    if (px <= 18) { return 2; }
+    if (px <= 28) { return 3; }
+    return 4;
+}
+
+// Apply one declaration to node idx.
+fn css_apply_decl(idx: int, prop: string, val: string) -> void {
+    let p: string = lower_str(trim(prop));
+    let v: string = lower_str(trim(val));
+    if (p == "color") {
+        let c: int = css_color(v);
+        if (c != -2) { dom_color[idx] = c; }
+        return;
+    }
+    if (p == "background" || p == "background-color") {
+        // first token only: url(...) etc are not supported
+        let sp: int = find_sub(v, " ", 0);
+        let tok: string = v;
+        if (sp > 0) { tok = substr(v, 0, sp); }
+        let c2: int = css_color(tok);
+        if (c2 != -2) { dom_bg[idx] = c2; }
+        return;
+    }
+    if (p == "font-size") {
+        let s: int = css_scale_for_px(css_px(v));
+        if (s > 0) { dom_scale[idx] = s; }
+        return;
+    }
+    if (p == "text-align") {
+        if (v == "center") { dom_align[idx] = 1; }
+        else { if (v == "right") { dom_align[idx] = 2; }
+        else { dom_align[idx] = 0; } }
+        return;
+    }
+    if (p == "font-weight") {
+        if (v == "bold" || v == "bolder" || css_px(v) >= 600) {
+            dom_bold[idx] = 1;
+        } else { dom_bold[idx] = 0; }
+        return;
+    }
+    if (p == "display") {
+        if (v == "none") { dom_hidden[idx] = 1; }
+        else { dom_hidden[idx] = 0; }
+        return;
+    }
+    // unsupported property: ignored on purpose
+}
+
+fn css_apply_decls(idx: int, decls: string) -> void {
+    let n: int = split_into(decls, 59); // ;
+    let i: int = 0;
+    while (i < n) {
+        let d: string = css_parts[i];
+        let colon: int = find_sub(d, ":", 0);
+        if (colon > 0) {
+            css_apply_decl(idx, substr(d, 0, colon),
+                           substr(d, colon + 1, len(d) - colon - 1));
+        }
+        i = i + 1;
+    }
+}
+
+// Parse css_src (<style> contents) into the rule arrays.
+fn css_parse() -> void {
+    let s: string = css_src;
+    let i: int = 0;
+    while (i < len(s)) {
+        let open: int = find_sub(s, "{", i);
+        if (open < 0) { i = len(s); }
+        else {
+            let close: int = find_sub(s, "}", open);
+            if (close < 0) { close = len(s); }
+            let sels: string = substr(s, i, open - i);
+            let decls: string = substr(s, open + 1, close - open - 1);
+            // drop anything before the last } or ; in the selector
+            // chunk (stray @rule headers etc): keep the tail.
+            let n: int = split_into(sels, 44); // ,
+            let parts_copy: string[] = css_parts;
+            let j: int = 0;
+            while (j < n) {
+                let sel: string = trim(parts_copy[j]);
+                let gt: int = find_sub(sel, "}", 0);
+                if (gt >= 0) {
+                    sel = trim(substr(sel, gt + 1, len(sel) - gt - 1));
+                }
+                if (len(sel) > 0) {
+                    let kind: int = 1;
+                    let name: string = lower_str(sel);
+                    if (char_at(sel, 0) == 46) {
+                        kind = 2;
+                        name = substr(sel, 1, len(sel) - 1);
+                    }
+                    if (char_at(sel, 0) == 35) {
+                        kind = 3;
+                        name = substr(sel, 1, len(sel) - 1);
+                    }
+                    // descendant/child combinators: keep the last
+                    // simple selector, documented subset limit.
+                    let sp: int = -1;
+                    let k: int = 0;
+                    while (k < len(name)) {
+                        if (char_at(name, k) == 32) { sp = k; }
+                        k = k + 1;
+                    }
+                    if (sp >= 0) {
+                        name = substr(name, sp + 1, len(name) - sp - 1);
+                        kind = 1;
+                        if (len(name) > 0 && char_at(name, 0) == 46) {
+                            kind = 2;
+                            name = substr(name, 1, len(name) - 1);
+                        }
+                        if (len(name) > 0 && char_at(name, 0) == 35) {
+                            kind = 3;
+                            name = substr(name, 1, len(name) - 1);
+                        }
+                    }
+                    // pseudo classes: strip :hover etc
+                    let colon: int = find_sub(name, ":", 0);
+                    if (colon > 0) { name = substr(name, 0, colon); }
+                    if (len(name) > 0) {
+                        // one rule row per declaration
+                        let m: int = split_into(decls, 59);
+                        let decls_copy: string[] = css_parts;
+                        let d: int = 0;
+                        while (d < m) {
+                            let one: string = decls_copy[d];
+                            let cpos: int = find_sub(one, ":", 0);
+                            if (cpos > 0) {
+                                push(css_sel_kind, kind);
+                                push(css_sel, name);
+                                push(css_prop,
+                                     substr(one, 0, cpos));
+                                push(css_val, substr(one, cpos + 1,
+                                     len(one) - cpos - 1));
+                            }
+                            d = d + 1;
+                        }
+                    }
+                }
+                j = j + 1;
+            }
+            i = close + 1;
+        }
+    }
+}
+
+// Node chain encoding: "tag.class#id;tag.class#id" outer first.
+let css_elems: string[];
+fn css_chain_match(idx: int, spec: int) -> void {
+    let elems: string[] = css_elems;
+    let n: int = len(elems);
+    let e: int = 0;
+    while (e < n) {
+        let el: string = elems[e];
+        if (len(el) > 0) {
+            let tag: string = el;
+            let cls: string = "";
+            let idv: string = "";
+            let dot: int = find_sub(el, ".", 0);
+            let hash: int = find_sub(el, "#", 0);
+            let cut: int = len(el);
+            if (dot >= 0 && dot < cut) { cut = dot; }
+            if (hash >= 0 && hash < cut) { cut = hash; }
+            tag = substr(el, 0, cut);
+            if (dot >= 0) {
+                let end: int = len(el);
+                if (hash > dot) { end = hash; }
+                cls = substr(el, dot + 1, end - dot - 1);
+            }
+            if (hash >= 0) {
+                let end2: int = len(el);
+                if (dot > hash) { end2 = dot; }
+                idv = substr(el, hash + 1, end2 - hash - 1);
+            }
+            let r: int = 0;
+            while (r < len(css_sel)) {
+                let hit: int = 0;
+                if (css_sel_kind[r] == 1 && css_sel[r] == tag) {
+                    hit = 1;
+                }
+                if (css_sel_kind[r] == 2 && len(cls) > 0 &&
+                    css_sel[r] == cls) { hit = 1; }
+                if (css_sel_kind[r] == 3 && len(idv) > 0 &&
+                    css_sel[r] == idv) { hit = 1; }
+                if (hit == 1 && css_sel_kind[r] == spec) {
+                    css_apply_decl(idx, css_prop[r], css_val[r]);
+                }
+                r = r + 1;
+            }
+        }
+        e = e + 1;
+    }
+}
+
+// After HTML parse: reset node styles, apply rules, then inline.
+fn css_apply_all() -> void {
+    css_parse();
+    page_bg = 16775918;
+    let br: int = 0;
+    while (br < len(css_sel)) {
+        if (css_sel_kind[br] == 1 && css_sel[br] == "body" &&
+            (lower_str(trim(css_prop[br])) == "background" ||
+             lower_str(trim(css_prop[br])) == "background-color")) {
+            let bc: int = css_color(css_val[br]);
+            if (bc >= 0) { page_bg = bc; }
+        }
+        br = br + 1;
+    }
+    let i: int = 0;
+    while (i < len(dom_kind)) {
+        dom_color[i] = -1;
+        dom_bg[i] = -1;
+        dom_scale[i] = 0;
+        dom_align[i] = 0;
+        dom_bold[i] = 0;
+        dom_hidden[i] = 0;
+        let nsplit: int = split_into(dom_chain[i], 59);
+        css_elems = css_parts;
+        css_chain_match(i, 1);
+        css_chain_match(i, 2);
+        css_chain_match(i, 3);
+        if (len(dom_inline[i]) > 0) {
+            css_apply_decls(i, dom_inline[i]);
+        }
+        i = i + 1;
+    }
+}

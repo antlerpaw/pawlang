@@ -198,3 +198,91 @@ check2("paw://demo asks host to fetch same-origin demo", () => {
   assert.equal(cstr(ex.browser_url()), "paw://demo/index.html");
 });
 console.log("browser extra tests: " + extra + "/" + extra);
+
+// --- JS engine (lexer/parser/interpreter in PawLang, js.paw) ---
+function jsRun(src) {
+  const bytes = new TextEncoder().encode(src + "\0");
+  const ptr = ex.browser_input_ptr() + ex.browser_input_cap();
+  new Uint8Array(memory.buffer).set(bytes, ptr);
+  return cstr(ex.browser_js_run(ptr));
+}
+check2("JS functions, recursion, hoisting", () => {
+  ex.browser_js_reset();
+  assert.equal(jsRun("fib(15); function fib(n) {" +
+    " if (n < 2) { return n; }" +
+    " return fib(n - 1) + fib(n - 2); }"), "i:610");
+  assert.equal(jsRun("let f = function(x) { return x * 3; }; f(14);"),
+    "i:42");
+});
+check2("JS loops, break/continue, compound assign", () => {
+  ex.browser_js_reset();
+  assert.equal(jsRun("let s = 0;" +
+    " for (let i = 1; i <= 10; i++) { if (i == 4) { continue; }" +
+    " if (i == 9) { break; } s += i; } s;"), "i:32");
+  assert.equal(jsRun("let n = 0; while (n < 5) { n++; } n * 2;"),
+    "i:10");
+});
+check2("JS strings, comparisons, ternary, typeof", () => {
+  ex.browser_js_reset();
+  assert.equal(jsRun('"paw" + 3 + "s";'), "s:paw3s");
+  assert.equal(jsRun('"abc".length + "ABC".toLowerCase().length;'),
+    "i:6");
+  assert.equal(jsRun('let w = "cwel"; w.toUpperCase();'), "s:CWEL");
+  assert.equal(jsRun('w.includes("we") ? "yes" : "no";'), "s:yes");
+  assert.equal(jsRun("typeof w;"), "s:string");
+  assert.equal(jsRun('1 == "1";'), "b:1");
+  assert.equal(jsRun('1 === "1";'), "b:0");
+  assert.equal(jsRun("Math.max(3, 9, 4) + Math.pow(2, 5);"), "i:41");
+});
+check2("JS errors are reported, step cap stops runaway", () => {
+  ex.browser_js_reset();
+  jsRun("nosuchvar + 1;");
+  assert.ok(cstr(ex.browser_js_error()).includes("ReferenceError"));
+  ex.browser_js_reset();
+  jsRun("while (true) { }");
+  assert.ok(cstr(ex.browser_js_error()).includes("step limit"));
+});
+check2("JS in page: raw-text < in for, console, write", () => {
+  loadHtml(`<html><head><title>js2</title></head><body>
+    <p>before</p><script>
+    let total = 0;
+    for (let i = 0; i < 5; i++) { total += i; }
+    console.log("total=" + total);
+    document.write("wrote " + total);
+    </script></body></html>`);
+  const texts = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    texts.push(cstr(ex.browser_node_text(i)));
+  assert.ok(texts.some((t) => t.includes("total=10")), texts.join("|"));
+  assert.ok(texts.some((t) => t.includes("wrote 10")), texts.join("|"));
+  assert.equal(cstr(ex.browser_js_error()), "");
+});
+check2("CSS class/id/align/font-size/display/bold", () => {
+  loadHtml(`<html><head><title>css2</title><style>
+    .hot { color: red; text-align: center; font-weight: bold; }
+    #big { font-size: 30px; background-color: #ffee00; }
+    .gone { display: none; }
+    p, li { color: #123456; }
+    </style></head><body>
+    <p class="hot">hot para</p>
+    <p id="big">big para</p>
+    <p class="gone">hidden para</p>
+    <p>plain para</p></body></html>`);
+  assert.ok(ex.browser_css_rules() >= 6);
+  const rows = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    rows.push([cstr(ex.browser_node_text(i)), i]);
+  const at = (t) => rows.find(([x]) => x === t)[1];
+  assert.equal(ex.browser_node_color(at("hot para")), 0xff0000);
+  assert.equal(ex.browser_node_align(at("hot para")), 1);
+  assert.equal(ex.browser_node_bold(at("hot para")), 1);
+  assert.equal(ex.browser_node_scale(at("big para")), 4);
+  assert.equal(ex.browser_node_bg(at("big para")), 0xffee00);
+  assert.equal(ex.browser_node_hidden(at("hidden para")), 1);
+  assert.equal(ex.browser_node_color(at("plain para")), 0x123456);
+  const lines = [];
+  for (let i = 0; i < ex.browser_line_count(); i++)
+    lines.push(cstr(ex.browser_line_text(i)));
+  assert.ok(!lines.join(" ").includes("hidden para"), lines.join("|"));
+});
+console.log("browser engine tests done, extra total: " + extra);

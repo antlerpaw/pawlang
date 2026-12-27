@@ -1,0 +1,1488 @@
+// PawBrowser JavaScript engine subset, in PawLang.
+// Included by browser.paw. Lexer + recursive descent parser +
+// tree-walking interpreter, all PawLang, compiled to wasm by
+// pawc-wasm. Not a wrapper: no host JS runs page scripts.
+//
+// Supported subset (honest):
+//   values: integers, strings, booleans, null, undefined,
+//     function references (no objects, no arrays yet, no floats:
+//     1.5 parses as 1, division is integer division)
+//   let/var/const, assignment, += -= *= /= %=, ++/--
+//   if/else, while, for, break, continue, return, blocks
+//   function declarations (hoisted in their block) and
+//     function expressions, recursion, lexical globals +
+//     per-call locals (no closures over locals yet)
+//   operators: + - * / % == != === !== < <= > >= && || !
+//     unary -, ternary ?:, typeof, string + concat, == coercion
+//     between int/string/bool like JS for these types
+//   builtins: console.log/info/warn/error, alert,
+//     document.write/writeln, document.title get/set,
+//     Math.floor/abs/max/min/pow/sqrt, parseInt, parseFloat,
+//     String, Number, Boolean
+//   string: .length, [i], charAt, indexOf, includes,
+//     startsWith, endsWith, slice, substring, trim,
+//     toUpperCase, toLowerCase, repeat
+// Safety: step cap and call-depth cap, errors reported in
+// js_error and shown on the page, never silently swallowed.
+//
+// Values are encoded strings: "i:42" "s:text" "b:1" "u:"
+// "n:" "f:name". AST nodes are parallel arrays.
+
+let js_page_src: string = "";
+let js_out: string[];
+let js_error: string = "";
+let js_last: string = "u:";
+
+// ---------- AST ----------
+let js_n_kind: int[];
+let js_n_a: string[];
+let js_n_b: string[];
+let js_n_x: int[];
+let js_n_y: int[];
+let js_n_z: int[];
+let js_n_w: int[];
+let js_n_next: int[];
+
+fn js_node(kind: int, a: string, x: int, y: int) -> int {
+    push(js_n_kind, kind);
+    push(js_n_a, a);
+    push(js_n_b, "");
+    push(js_n_x, x);
+    push(js_n_y, y);
+    push(js_n_z, -1);
+    push(js_n_w, -1);
+    push(js_n_next, -1);
+    return len(js_n_kind) - 1;
+}
+
+// ---------- parser state ----------
+let js_p_src: string = "";
+let js_p_pos: int = 0;
+let js_p_err: string = "";
+
+fn js_peek() -> int {
+    if (js_p_pos >= len(js_p_src)) { return 0; }
+    return char_at(js_p_src, js_p_pos);
+}
+
+fn js_peek2() -> int {
+    if (js_p_pos + 1 >= len(js_p_src)) { return 0; }
+    return char_at(js_p_src, js_p_pos + 1);
+}
+
+fn js_skip_ws() -> void {
+    let go: int = 1;
+    while (go == 1) {
+        go = 0;
+        while (js_p_pos < len(js_p_src) &&
+               is_space(char_at(js_p_src, js_p_pos)) == 1) {
+            js_p_pos = js_p_pos + 1;
+        }
+        if (js_peek() == 47 && js_peek2() == 47) {
+            while (js_p_pos < len(js_p_src) && js_peek() != 10) {
+                js_p_pos = js_p_pos + 1;
+            }
+            go = 1;
+        }
+        if (js_peek() == 47 && js_peek2() == 42) {
+            js_p_pos = js_p_pos + 2;
+            while (js_p_pos + 1 < len(js_p_src) &&
+                   !(js_peek() == 42 && js_peek2() == 47)) {
+                js_p_pos = js_p_pos + 1;
+            }
+            js_p_pos = js_p_pos + 2;
+            go = 1;
+        }
+    }
+}
+
+fn js_is_id_start(c: int) -> int {
+    if ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) ||
+        c == 95 || c == 36) { return 1; }
+    return 0;
+}
+
+fn js_is_id_char(c: int) -> int {
+    if (js_is_id_start(c) == 1 || (c >= 48 && c <= 57)) {
+        return 1;
+    }
+    return 0;
+}
+
+fn js_read_ident() -> string {
+    js_skip_ws();
+    let start: int = js_p_pos;
+    while (js_p_pos < len(js_p_src) &&
+           js_is_id_char(char_at(js_p_src, js_p_pos)) == 1) {
+        js_p_pos = js_p_pos + 1;
+    }
+    return substr(js_p_src, start, js_p_pos - start);
+}
+
+// Next ident without consuming ("" if none).
+fn js_peek_ident() -> string {
+    let save: int = js_p_pos;
+    let id: string = js_read_ident();
+    js_p_pos = save;
+    return id;
+}
+
+fn js_expect(ch: int) -> int {
+    js_skip_ws();
+    if (js_peek() == ch) { js_p_pos = js_p_pos + 1; return 1; }
+    if (len(js_p_err) == 0) {
+        js_p_err = "expected " + chr(ch) + " at " +
+                   int_to_str(js_p_pos);
+    }
+    return 0;
+}
+
+fn js_match(s: string) -> int {
+    js_skip_ws();
+    if (substr(js_p_src, js_p_pos,
+               len(s)) == s) {
+        // do not eat prefix of a longer operator handled by caller
+        js_p_pos = js_p_pos + len(s);
+        return 1;
+    }
+    return 0;
+}
+
+// ---------- expression parser (precedence climbing) ----------
+fn js_parse_expr() -> int { return js_parse_assign(); }
+
+fn js_parse_assign() -> int {
+    js_skip_ws();
+    let save: int = js_p_pos;
+    if (js_is_id_start(js_peek()) == 1) {
+        let name: string = js_read_ident();
+        let dotted: string = name;
+        let go: int = 1;
+        while (go == 1) {
+            let save2: int = js_p_pos;
+            js_skip_ws();
+            if (js_peek() == 46 && js_is_id_start(js_peek2()) == 1) {
+                js_p_pos = js_p_pos + 1;
+                dotted = dotted + "." + js_read_ident();
+            } else { js_p_pos = save2; go = 0; }
+        }
+        js_skip_ws();
+        let two: string = substr(js_p_src, js_p_pos, 2);
+        if (two == "+=" || two == "-=" || two == "*=" ||
+            two == "/=" || two == "%=") {
+            js_p_pos = js_p_pos + 2;
+            let rhs: int = js_parse_assign();
+            let n: int = js_node(18, dotted, rhs, -1);
+            js_n_b[n] = substr(two, 0, 1);
+            return n;
+        }
+        if (js_peek() == 61 && js_peek2() != 61 &&
+            js_peek2() != 62) {
+            js_p_pos = js_p_pos + 1;
+            let rhs2: int = js_parse_assign();
+            return js_node(8, dotted, rhs2, -1);
+        }
+        js_p_pos = save;
+    }
+    return js_parse_ternary();
+}
+
+fn js_parse_ternary() -> int {
+    let cond: int = js_parse_or();
+    js_skip_ws();
+    if (js_peek() == 63) {
+        js_p_pos = js_p_pos + 1;
+        let then_v: int = js_parse_assign();
+        let unused: int = js_expect(58);
+        let else_v: int = js_parse_assign();
+        let n: int = js_node(19, "", cond, then_v);
+        js_n_z[n] = else_v;
+        return n;
+    }
+    return cond;
+}
+
+fn js_bin(op: string, l: int, r: int) -> int {
+    return js_node(5, op, l, r);
+}
+
+fn js_parse_or() -> int {
+    let l: int = js_parse_and();
+    let go: int = 1;
+    while (go == 1) {
+        if (js_match("||") == 1) {
+            l = js_bin("||", l, js_parse_and());
+        } else { go = 0; }
+    }
+    return l;
+}
+
+fn js_parse_and() -> int {
+    let l: int = js_parse_eq();
+    let go: int = 1;
+    while (go == 1) {
+        if (js_match("&&") == 1) {
+            l = js_bin("&&", l, js_parse_eq());
+        } else { go = 0; }
+    }
+    return l;
+}
+
+fn js_parse_eq() -> int {
+    let l: int = js_parse_cmp();
+    let go: int = 1;
+    while (go == 1) {
+        if (js_match("===") == 1) {
+            l = js_bin("===", l, js_parse_cmp());
+        } else { if (js_match("!==") == 1) {
+            l = js_bin("!==", l, js_parse_cmp());
+        } else { if (js_match("==") == 1) {
+            l = js_bin("==", l, js_parse_cmp());
+        } else { if (js_match("!=") == 1) {
+            l = js_bin("!=", l, js_parse_cmp());
+        } else { go = 0; } } } }
+    }
+    return l;
+}
+
+fn js_parse_cmp() -> int {
+    let l: int = js_parse_add();
+    let go: int = 1;
+    while (go == 1) {
+        if (js_match("<=") == 1) {
+            l = js_bin("<=", l, js_parse_add());
+        } else { if (js_match(">=") == 1) {
+            l = js_bin(">=", l, js_parse_add());
+        } else { js_skip_ws();
+            if (js_peek() == 60) {
+                js_p_pos = js_p_pos + 1;
+                l = js_bin("<", l, js_parse_add());
+            } else { if (js_peek() == 62) {
+                js_p_pos = js_p_pos + 1;
+                l = js_bin(">", l, js_parse_add());
+            } else { go = 0; } } } }
+    }
+    return l;
+}
+
+fn js_parse_add() -> int {
+    let l: int = js_parse_mul();
+    let go: int = 1;
+    while (go == 1) {
+        js_skip_ws();
+        let c: int = js_peek();
+        if ((c == 43 || c == 45) && js_peek2() != c &&
+            js_peek2() != 61) {
+            js_p_pos = js_p_pos + 1;
+            l = js_bin(chr(c), l, js_parse_mul());
+        } else { go = 0; }
+    }
+    return l;
+}
+
+fn js_parse_mul() -> int {
+    let l: int = js_parse_unary();
+    let go: int = 1;
+    while (go == 1) {
+        js_skip_ws();
+        let c: int = js_peek();
+        if ((c == 42 || c == 47 || c == 37) && js_peek2() != 61) {
+            js_p_pos = js_p_pos + 1;
+            l = js_bin(chr(c), l, js_parse_unary());
+        } else { go = 0; }
+    }
+    return l;
+}
+
+fn js_parse_unary() -> int {
+    js_skip_ws();
+    let c: int = js_peek();
+    if (c == 33 && js_peek2() != 61) {
+        js_p_pos = js_p_pos + 1;
+        return js_node(6, "!", js_parse_unary(), -1);
+    }
+    if (c == 45 && js_peek2() != 45 && js_peek2() != 61) {
+        js_p_pos = js_p_pos + 1;
+        return js_node(6, "-", js_parse_unary(), -1);
+    }
+    if (c == 43 && js_peek2() != 43 && js_peek2() != 61) {
+        js_p_pos = js_p_pos + 1;
+        return js_node(6, "+", js_parse_unary(), -1);
+    }
+    if (js_peek_ident() == "typeof") {
+        let unused: string = js_read_ident();
+        return js_node(6, "typeof", js_parse_unary(), -1);
+    }
+    if ((c == 43 && js_peek2() == 43) ||
+        (c == 45 && js_peek2() == 45)) {
+        js_p_pos = js_p_pos + 2;
+        let target: int = js_parse_unary();
+        let n: int = js_node(18, js_n_a[target],
+                             js_node(1, "1", -1, -1), -1);
+        if (c == 43) { js_n_b[n] = "+"; } else { js_n_b[n] = "-"; }
+        return n;
+    }
+    return js_parse_postfix();
+}
+
+fn js_parse_args() -> int {
+    // js_p_pos at '('
+    let unused: int = js_expect(40);
+    let head: int = -1;
+    let tail: int = -1;
+    js_skip_ws();
+    if (js_peek() != 41) {
+        let go: int = 1;
+        while (go == 1) {
+            let arg: int = js_parse_assign();
+            if (head < 0) { head = arg; } else {
+                js_n_next[tail] = arg;
+            }
+            tail = arg;
+            js_skip_ws();
+            if (js_peek() == 44) { js_p_pos = js_p_pos + 1; }
+            else { go = 0; }
+        }
+    }
+    let unused2: int = js_expect(41);
+    return head;
+}
+
+fn js_parse_postfix() -> int {
+    let node: int = js_parse_primary();
+    let go: int = 1;
+    while (go == 1) {
+        js_skip_ws();
+        let c: int = js_peek();
+        if (c == 46 && js_is_id_start(js_peek2()) == 1) {
+            js_p_pos = js_p_pos + 1;
+            let prop: string = js_read_ident();
+            node = js_node(16, prop, node, -1);
+        } else { if (c == 40) {
+            let args: int = js_parse_args();
+            node = js_node(7, "", node, args);
+        } else { if (c == 91) {
+            js_p_pos = js_p_pos + 1;
+            let idx: int = js_parse_expr();
+            let unused: int = js_expect(93);
+            node = js_node(17, "", node, idx);
+        } else { if ((c == 43 && js_peek2() == 43) ||
+                     (c == 45 && js_peek2() == 45)) {
+            js_p_pos = js_p_pos + 2;
+            let n: int = js_node(18, js_n_a[node],
+                                 js_node(1, "1", -1, -1), -1);
+            if (c == 43) { js_n_b[n] = "+"; }
+            else { js_n_b[n] = "-"; }
+            node = n;
+        } else { go = 0; } } } }
+    }
+    return node;
+}
+
+let js_anon_count: int = 0;
+
+fn js_parse_function(is_decl: int) -> int {
+    // "function" already consumed
+    js_skip_ws();
+    let name: string = "";
+    if (js_is_id_start(js_peek()) == 1) { name = js_read_ident(); }
+    if (len(name) == 0) {
+        js_anon_count = js_anon_count + 1;
+        name = "$anon" + int_to_str(js_anon_count);
+    }
+    let unused: int = js_expect(40);
+    let params: string = "";
+    js_skip_ws();
+    if (js_peek() != 41) {
+        let go: int = 1;
+        while (go == 1) {
+            let p: string = js_read_ident();
+            if (len(params) > 0) { params = params + ","; }
+            params = params + p;
+            js_skip_ws();
+            if (js_peek() == 44) { js_p_pos = js_p_pos + 1; }
+            else { go = 0; }
+        }
+    }
+    let unused2: int = js_expect(41);
+    let body: int = js_parse_block();
+    let n: int = js_node(15, name, body, -1);
+    js_n_b[n] = params;
+    if (is_decl == 0) {
+        // function expression: register at eval time via kind 20
+        let ref: int = js_node(20, name, n, -1);
+        return ref;
+    }
+    return n;
+}
+
+fn js_parse_primary() -> int {
+    js_skip_ws();
+    let c: int = js_peek();
+    if (c == 40) {
+        js_p_pos = js_p_pos + 1;
+        let inner: int = js_parse_expr();
+        // comma expressions inside parens: keep last
+        js_skip_ws();
+        while (js_peek() == 44) {
+            js_p_pos = js_p_pos + 1;
+            inner = js_parse_expr();
+            js_skip_ws();
+        }
+        let unused: int = js_expect(41);
+        return inner;
+    }
+    if (c >= 48 && c <= 57) {
+        let start: int = js_p_pos;
+        while (js_peek() >= 48 && js_peek() <= 57) {
+            js_p_pos = js_p_pos + 1;
+        }
+        let digits: string = substr(js_p_src, start,
+                                    js_p_pos - start);
+        if (js_peek() == 46 && js_peek2() >= 48 &&
+            js_peek2() <= 57) {
+            // float literal: integer part only, documented
+            js_p_pos = js_p_pos + 1;
+            while (js_peek() >= 48 && js_peek() <= 57) {
+                js_p_pos = js_p_pos + 1;
+            }
+        }
+        return js_node(1, digits, -1, -1);
+    }
+    if (c == 34 || c == 39 || c == 96) {
+        let quote: int = c;
+        js_p_pos = js_p_pos + 1;
+        let out: string = "";
+        let go: int = 1;
+        while (go == 1 && js_p_pos < len(js_p_src)) {
+            let ch: int = js_peek();
+            js_p_pos = js_p_pos + 1;
+            if (ch == quote) { go = 0; }
+            else { if (ch == 92 && js_p_pos < len(js_p_src)) {
+                let e: int = js_peek();
+                js_p_pos = js_p_pos + 1;
+                if (e == 110) { out = out + chr(10); }
+                else { if (e == 116) { out = out + chr(9); }
+                else { out = out + chr(e); } }
+            } else { out = out + chr(ch); } }
+        }
+        return js_node(2, out, -1, -1);
+    }
+    if (js_is_id_start(c) == 1) {
+        let id: string = js_read_ident();
+        if (id == "true") { return js_node(3, "1", -1, -1); }
+        if (id == "false") { return js_node(3, "0", -1, -1); }
+        if (id == "null") { return js_node(3, "null", -1, -1); }
+        if (id == "undefined") {
+            return js_node(3, "undefined", -1, -1);
+        }
+        if (id == "function") { return js_parse_function(0); }
+        return js_node(4, id, -1, -1);
+    }
+    if (len(js_p_err) == 0) {
+        js_p_err = "unexpected char at " + int_to_str(js_p_pos);
+    }
+    if (js_p_pos < len(js_p_src)) { js_p_pos = js_p_pos + 1; }
+    return js_node(3, "undefined", -1, -1);
+}
+
+// ---------- statement parser ----------
+fn js_parse_block() -> int {
+    let unused: int = js_expect(123); // {
+    let head: int = -1;
+    let tail: int = -1;
+    js_skip_ws();
+    while (js_peek() != 125 && js_p_pos < len(js_p_src)) {
+        let stmt: int = js_parse_stmt();
+        if (stmt >= 0) {
+            if (head < 0) { head = stmt; }
+            else { js_n_next[tail] = stmt; }
+            tail = stmt;
+        }
+        js_skip_ws();
+    }
+    let unused2: int = js_expect(125); // }
+    return js_node(14, "", head, -1);
+}
+
+fn js_eat_semi() -> void {
+    js_skip_ws();
+    if (js_peek() == 59) { js_p_pos = js_p_pos + 1; }
+}
+
+fn js_parse_decl() -> int {
+    // let/var/const consumed; one or more name [= expr]
+    let head: int = -1;
+    let tail: int = -1;
+    let go: int = 1;
+    while (go == 1) {
+        let name: string = js_read_ident();
+        js_skip_ws();
+        let init: int = -1;
+        if (js_peek() == 61 && js_peek2() != 61) {
+            js_p_pos = js_p_pos + 1;
+            init = js_parse_assign();
+        }
+        let n: int = js_node(9, name, init, -1);
+        if (head < 0) { head = n; } else { js_n_next[tail] = n; }
+        tail = n;
+        js_skip_ws();
+        if (js_peek() == 44) { js_p_pos = js_p_pos + 1; }
+        else { go = 0; }
+    }
+    return head;
+}
+
+fn js_parse_stmt() -> int {
+    js_skip_ws();
+    let c: int = js_peek();
+    if (c == 123) { return js_parse_block(); }
+    if (c == 59) { js_p_pos = js_p_pos + 1; return -1; }
+    let id: string = js_peek_ident();
+    if (id == "let" || id == "var" || id == "const") {
+        let unused: string = js_read_ident();
+        let n: int = js_parse_decl();
+        js_eat_semi();
+        if (js_n_next[n] >= 0) {
+            return js_node(14, "", n, -1);
+        }
+        return n;
+    }
+    if (id == "function") {
+        let unused2: string = js_read_ident();
+        return js_parse_function(1);
+    }
+    if (id == "if") {
+        let unused3: string = js_read_ident();
+        let unused4: int = js_expect(40);
+        let cond: int = js_parse_expr();
+        let unused5: int = js_expect(41);
+        let then_s: int = js_parse_stmt();
+        let else_s: int = -1;
+        if (js_peek_ident() == "else") {
+            let unused6: string = js_read_ident();
+            else_s = js_parse_stmt();
+        }
+        let n2: int = js_node(10, "", cond, then_s);
+        js_n_z[n2] = else_s;
+        return n2;
+    }
+    if (id == "while") {
+        let unused7: string = js_read_ident();
+        let unused8: int = js_expect(40);
+        let cond2: int = js_parse_expr();
+        let unused9: int = js_expect(41);
+        let body: int = js_parse_stmt();
+        return js_node(11, "", cond2, body);
+    }
+    if (id == "for") {
+        let unused10: string = js_read_ident();
+        let unused11: int = js_expect(40);
+        js_skip_ws();
+        let init: int = -1;
+        let id2: string = js_peek_ident();
+        if (id2 == "let" || id2 == "var" || id2 == "const") {
+            let unused12: string = js_read_ident();
+            init = js_parse_decl();
+        } else { if (js_peek() != 59) {
+            init = js_parse_expr();
+        } }
+        let unused13: int = js_expect(59);
+        js_skip_ws();
+        let cond3: int = -1;
+        if (js_peek() != 59) { cond3 = js_parse_expr(); }
+        let unused14: int = js_expect(59);
+        js_skip_ws();
+        let step: int = -1;
+        if (js_peek() != 41) { step = js_parse_expr(); }
+        let unused15: int = js_expect(41);
+        let body2: int = js_parse_stmt();
+        let n3: int = js_node(12, "", init, cond3);
+        js_n_z[n3] = body2;
+        js_n_w[n3] = step;
+        return n3;
+    }
+    if (id == "return") {
+        let unused16: string = js_read_ident();
+        js_skip_ws();
+        let val: int = -1;
+        if (js_peek() != 59 && js_peek() != 125 &&
+            js_p_pos < len(js_p_src)) {
+            val = js_parse_expr();
+        }
+        js_eat_semi();
+        return js_node(13, "", val, -1);
+    }
+    if (id == "break") {
+        let unused17: string = js_read_ident();
+        js_eat_semi();
+        return js_node(21, "", -1, -1);
+    }
+    if (id == "continue") {
+        let unused18: string = js_read_ident();
+        js_eat_semi();
+        return js_node(22, "", -1, -1);
+    }
+    let expr: int = js_parse_expr();
+    js_eat_semi();
+    return expr;
+}
+
+fn js_parse_program(src: string) -> int {
+    js_p_src = src;
+    js_p_pos = 0;
+    js_p_err = "";
+    let head: int = -1;
+    let tail: int = -1;
+    js_skip_ws();
+    while (js_p_pos < len(js_p_src)) {
+        let stmt: int = js_parse_stmt();
+        if (stmt >= 0) {
+            if (head < 0) { head = stmt; }
+            else { js_n_next[tail] = stmt; }
+            tail = stmt;
+        }
+        js_skip_ws();
+        if (len(js_p_err) > 0) { js_p_pos = len(js_p_src); }
+    }
+    return js_node(14, "", head, -1);
+}
+
+// ---------- values ----------
+fn js_v_int(n: int) -> string { return "i:" + int_to_str(n); }
+fn js_v_str(s: string) -> string { return "s:" + s; }
+fn js_v_bool(b: int) -> string {
+    if (b == 1) { return "b:1"; }
+    return "b:0";
+}
+
+fn js_parse_signed(s: string) -> int {
+    let i: int = 0;
+    while (i < len(s) && is_space(char_at(s, i)) == 1) {
+        i = i + 1;
+    }
+    let sign: int = 1;
+    if (i < len(s) && char_at(s, i) == 45) {
+        sign = -1; i = i + 1;
+    }
+    if (i < len(s) && char_at(s, i) == 43) { i = i + 1; }
+    let n: int = 0;
+    while (i < len(s) && char_at(s, i) >= 48 &&
+           char_at(s, i) <= 57) {
+        n = n * 10 + (char_at(s, i) - 48);
+        i = i + 1;
+    }
+    return sign * n;
+}
+
+fn js_to_int(v: string) -> int {
+    let k: int = char_at(v, 0);
+    if (k == 105 || k == 98) {
+        return js_parse_signed(substr(v, 2, len(v) - 2));
+    }
+    if (k == 115) {
+        return js_parse_signed(substr(v, 2, len(v) - 2));
+    }
+    return 0;
+}
+
+fn js_to_str(v: string) -> string {
+    let k: int = char_at(v, 0);
+    if (k == 115) { return substr(v, 2, len(v) - 2); }
+    if (k == 105) { return substr(v, 2, len(v) - 2); }
+    if (k == 98) {
+        if (char_at(v, 2) == 49) { return "true"; }
+        return "false";
+    }
+    if (k == 110) { return "null"; }
+    if (k == 102) { return "function"; }
+    return "undefined";
+}
+
+fn js_truthy(v: string) -> int {
+    let k: int = char_at(v, 0);
+    if (k == 98) {
+        if (char_at(v, 2) == 49) { return 1; }
+        return 0;
+    }
+    if (k == 105) {
+        if (js_to_int(v) != 0) { return 1; }
+        return 0;
+    }
+    if (k == 115) {
+        if (len(v) > 2) { return 1; }
+        return 0;
+    }
+    if (k == 102) { return 1; }
+    return 0;
+}
+
+fn js_typeof(v: string) -> string {
+    let k: int = char_at(v, 0);
+    if (k == 105) { return "number"; }
+    if (k == 115) { return "string"; }
+    if (k == 98) { return "boolean"; }
+    if (k == 102) { return "function"; }
+    if (k == 110) { return "object"; }
+    return "undefined";
+}
+
+// ---------- variables and functions ----------
+let js_var_name: string[];
+let js_var_val: string[];
+let js_var_scope: int[];
+let js_scope: int = 0;
+let js_next_scope: int = 1;
+let js_fn_name: string[];
+let js_fn_params: string[];
+let js_fn_body: int[];
+let js_steps: int = 0;
+let js_depth: int = 0;
+let js_returning: int = 0;
+let js_ret_val: string = "u:";
+let js_break_flag: int = 0;
+let js_continue_flag: int = 0;
+
+fn js_reset_all() -> void {
+    js_n_kind = [];
+    js_n_a = [];
+    js_n_b = [];
+    js_n_x = [];
+    js_n_y = [];
+    js_n_z = [];
+    js_n_w = [];
+    js_n_next = [];
+    js_var_name = [];
+    js_var_val = [];
+    js_var_scope = [];
+    js_fn_name = [];
+    js_fn_params = [];
+    js_fn_body = [];
+    js_out = [];
+    js_error = "";
+    js_last = "u:";
+    js_scope = 0;
+    js_next_scope = 1;
+    js_depth = 0;
+    js_returning = 0;
+    js_break_flag = 0;
+    js_continue_flag = 0;
+}
+
+fn js_var_find(name: string) -> int {
+    let i: int = len(js_var_name) - 1;
+    while (i >= 0) {
+        if (js_var_name[i] == name &&
+            (js_var_scope[i] == 0 || js_var_scope[i] == js_scope)) {
+            return i;
+        }
+        i = i - 1;
+    }
+    return -1;
+}
+
+fn js_var_get(name: string) -> string {
+    let i: int = js_var_find(name);
+    if (i < 0) {
+        if (len(js_error) == 0) {
+            js_error = "ReferenceError: " + name + " is not defined";
+        }
+        return "u:";
+    }
+    return js_var_val[i];
+}
+
+fn js_var_set(name: string, val: string) -> void {
+    let i: int = js_var_find(name);
+    if (i >= 0) { js_var_val[i] = val; return; }
+    push(js_var_name, name);
+    push(js_var_val, val);
+    push(js_var_scope, 0);
+}
+
+fn js_var_declare(name: string, val: string) -> void {
+    let i: int = len(js_var_name) - 1;
+    while (i >= 0) {
+        if (js_var_name[i] == name &&
+            js_var_scope[i] == js_scope) {
+            js_var_val[i] = val;
+            return;
+        }
+        i = i - 1;
+    }
+    push(js_var_name, name);
+    push(js_var_val, val);
+    push(js_var_scope, js_scope);
+}
+
+fn js_fn_register(name: string, params: string, body: int) -> void {
+    let i: int = 0;
+    while (i < len(js_fn_name)) {
+        if (js_fn_name[i] == name) {
+            js_fn_params[i] = params;
+            js_fn_body[i] = body;
+            return;
+        }
+        i = i + 1;
+    }
+    push(js_fn_name, name);
+    push(js_fn_params, params);
+    push(js_fn_body, body);
+}
+
+fn js_fn_find(name: string) -> int {
+    let i: int = 0;
+    while (i < len(js_fn_name)) {
+        if (js_fn_name[i] == name) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn js_drop_scope(scope: int) -> void {
+    // in place from the end: rebuilding arrays per call leaks
+    // the bump heap dry under recursion (fib)
+    let i: int = len(js_var_name) - 1;
+    while (i >= 0) {
+        if (js_var_scope[i] == scope) {
+            let a: string = remove(js_var_name, i);
+            let b: string = remove(js_var_val, i);
+            let c: int = remove(js_var_scope, i);
+        }
+        i = i - 1;
+    }
+}
+
+let js_param_cache_src: string = "";
+let js_param_cache: string[];
+
+// ---------- interpreter ----------
+fn js_step() -> int {
+    js_steps = js_steps + 1;
+    if (js_steps > 300000) {
+        if (len(js_error) == 0) {
+            js_error = "step limit exceeded (300000)";
+        }
+        return 0;
+    }
+    return 1;
+}
+
+fn js_output(line: string, show: int) -> void {
+    push(js_out, line);
+    if (show == 1) { dom_push(9, "[js] " + line, ""); }
+}
+
+fn js_upper(s: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c >= 97 && c <= 122) { c = c - 32; }
+        out = out + chr(c);
+        i = i + 1;
+    }
+    return out;
+}
+
+// Dotted name of an ident/member chain, "" if not a plain chain.
+fn js_dotted(node: int) -> string {
+    if (node < 0) { return ""; }
+    if (js_n_kind[node] == 4) { return js_n_a[node]; }
+    if (js_n_kind[node] == 16) {
+        let base: string = js_dotted(js_n_x[node]);
+        if (len(base) == 0) { return ""; }
+        return base + "." + js_n_a[node];
+    }
+    return "";
+}
+
+fn js_eval(node: int) -> string {
+    if (node < 0) { return "u:"; }
+    if (js_step() == 0) { return "u:"; }
+    let kind: int = js_n_kind[node];
+    if (kind == 1) { return js_v_int(js_parse_signed(js_n_a[node])); }
+    if (kind == 2) { return js_v_str(js_n_a[node]); }
+    if (kind == 3) {
+        if (js_n_a[node] == "1") { return "b:1"; }
+        if (js_n_a[node] == "0") { return "b:0"; }
+        if (js_n_a[node] == "null") { return "n:"; }
+        return "u:";
+    }
+    if (kind == 4) {
+        let fn_idx: int = js_fn_find(js_n_a[node]);
+        let var_idx: int = js_var_find(js_n_a[node]);
+        if (var_idx < 0 && fn_idx >= 0) {
+            return "f:" + js_n_a[node];
+        }
+        return js_var_get(js_n_a[node]);
+    }
+    if (kind == 20) {
+        let decl: int = js_n_x[node];
+        js_fn_register(js_n_a[decl], js_n_b[decl], js_n_x[decl]);
+        return "f:" + js_n_a[decl];
+    }
+    if (kind == 6) {
+        let op: string = js_n_a[node];
+        if (op == "typeof") {
+            // typeof undeclared is "undefined", no error
+            let inner: int = js_n_x[node];
+            if (js_n_kind[inner] == 4 &&
+                js_var_find(js_n_a[inner]) < 0 &&
+                js_fn_find(js_n_a[inner]) < 0) {
+                return js_v_str("undefined");
+            }
+            return js_v_str(js_typeof(js_eval(inner)));
+        }
+        let v: string = js_eval(js_n_x[node]);
+        if (op == "!") {
+            if (js_truthy(v) == 1) { return "b:0"; }
+            return "b:1";
+        }
+        if (op == "-") { return js_v_int(0 - js_to_int(v)); }
+        return js_v_int(js_to_int(v));
+    }
+    if (kind == 5) { return js_eval_bin(node); }
+    if (kind == 19) {
+        if (js_truthy(js_eval(js_n_x[node])) == 1) {
+            return js_eval(js_n_y[node]);
+        }
+        return js_eval(js_n_z[node]);
+    }
+    if (kind == 8) {
+        let val: string = js_eval(js_n_x[node]);
+        js_assign(js_n_a[node], val);
+        return val;
+    }
+    if (kind == 18) {
+        let cur: string = js_var_get(js_n_a[node]);
+        let rhs: string = js_eval(js_n_x[node]);
+        let next: string = js_apply_op(js_n_b[node], cur, rhs);
+        js_assign(js_n_a[node], next);
+        return next;
+    }
+    if (kind == 16) { return js_eval_member(node); }
+    if (kind == 17) {
+        let obj: string = js_eval(js_n_x[node]);
+        let idx: int = js_to_int(js_eval(js_n_y[node]));
+        let s: string = js_to_str(obj);
+        if (idx < 0 || idx >= len(s)) { return "u:"; }
+        return js_v_str(chr(char_at(s, idx)));
+    }
+    if (kind == 7) { return js_eval_call(node); }
+    // statements evaluated as expressions
+    js_exec(node);
+    return js_last;
+}
+
+fn js_assign(name: string, val: string) -> void {
+    if (name == "document.title") {
+        page_title = js_to_str(val);
+        return;
+    }
+    if (find_sub(name, ".", 0) >= 0) {
+        if (len(js_error) == 0) {
+            js_error = "unsupported assignment: " + name;
+        }
+        return;
+    }
+    js_var_set(name, val);
+}
+
+fn js_apply_op(op: string, l: string, r: string) -> string {
+    if (op == "+") {
+        if (char_at(l, 0) == 115 || char_at(r, 0) == 115) {
+            return js_v_str(js_to_str(l) + js_to_str(r));
+        }
+        return js_v_int(js_to_int(l) + js_to_int(r));
+    }
+    if (op == "-") {
+        return js_v_int(js_to_int(l) - js_to_int(r));
+    }
+    if (op == "*") {
+        return js_v_int(js_to_int(l) * js_to_int(r));
+    }
+    if (op == "/") {
+        if (js_to_int(r) == 0) {
+            if (len(js_error) == 0) {
+                js_error = "division by zero";
+            }
+            return js_v_int(0);
+        }
+        return js_v_int(js_to_int(l) / js_to_int(r));
+    }
+    if (op == "%") {
+        if (js_to_int(r) == 0) { return js_v_int(0); }
+        return js_v_int(js_to_int(l) % js_to_int(r));
+    }
+    return "u:";
+}
+
+fn js_loose_eq(l: string, r: string) -> int {
+    if (char_at(l, 0) == char_at(r, 0)) {
+        if (js_to_str(l) == js_to_str(r)) { return 1; }
+        return 0;
+    }
+    // null == undefined
+    if ((char_at(l, 0) == 110 || char_at(l, 0) == 117) &&
+        (char_at(r, 0) == 110 || char_at(r, 0) == 117)) {
+        return 1;
+    }
+    if (char_at(l, 0) == 117 || char_at(r, 0) == 117 ||
+        char_at(l, 0) == 110 || char_at(r, 0) == 110) {
+        return 0;
+    }
+    if (js_to_int(l) == js_to_int(r)) { return 1; }
+    return 0;
+}
+
+fn js_eval_bin(node: int) -> string {
+    let op: string = js_n_a[node];
+    if (op == "&&") {
+        let l: string = js_eval(js_n_x[node]);
+        if (js_truthy(l) == 0) { return l; }
+        return js_eval(js_n_y[node]);
+    }
+    if (op == "||") {
+        let l2: string = js_eval(js_n_x[node]);
+        if (js_truthy(l2) == 1) { return l2; }
+        return js_eval(js_n_y[node]);
+    }
+    let a: string = js_eval(js_n_x[node]);
+    let b: string = js_eval(js_n_y[node]);
+    if (op == "==") { return js_v_bool(js_loose_eq(a, b)); }
+    if (op == "!=") {
+        if (js_loose_eq(a, b) == 1) { return "b:0"; }
+        return "b:1";
+    }
+    if (op == "===") {
+        if (a == b) { return "b:1"; }
+        return "b:0";
+    }
+    if (op == "!==") {
+        if (a == b) { return "b:0"; }
+        return "b:1";
+    }
+    if (op == "<" || op == "<=" || op == ">" || op == ">=") {
+        if (char_at(a, 0) == 115 && char_at(b, 0) == 115) {
+            // lexicographic via byte compare
+            let sa: string = js_to_str(a);
+            let sb: string = js_to_str(b);
+            let cmp: int = 0;
+            let i: int = 0;
+            while (i < len(sa) && i < len(sb) && cmp == 0) {
+                if (char_at(sa, i) < char_at(sb, i)) { cmp = -1; }
+                if (char_at(sa, i) > char_at(sb, i)) { cmp = 1; }
+                i = i + 1;
+            }
+            if (cmp == 0) {
+                if (len(sa) < len(sb)) { cmp = -1; }
+                if (len(sa) > len(sb)) { cmp = 1; }
+            }
+            if (op == "<" && cmp < 0) { return "b:1"; }
+            if (op == "<=" && cmp <= 0) { return "b:1"; }
+            if (op == ">" && cmp > 0) { return "b:1"; }
+            if (op == ">=" && cmp >= 0) { return "b:1"; }
+            return "b:0";
+        }
+        let ia: int = js_to_int(a);
+        let ib: int = js_to_int(b);
+        if (op == "<" && ia < ib) { return "b:1"; }
+        if (op == "<=" && ia <= ib) { return "b:1"; }
+        if (op == ">" && ia > ib) { return "b:1"; }
+        if (op == ">=" && ia >= ib) { return "b:1"; }
+        return "b:0";
+    }
+    return js_apply_op(op, a, b);
+}
+
+fn js_eval_member(node: int) -> string {
+    let dotted: string = js_dotted(node);
+    if (dotted == "document.title") {
+        return js_v_str(page_title);
+    }
+    let prop: string = js_n_a[node];
+    let obj: string = js_eval(js_n_x[node]);
+    if (prop == "length") {
+        return js_v_int(len(js_to_str(obj)));
+    }
+    if (len(js_error) == 0) {
+        js_error = "unsupported property: " + prop;
+    }
+    return "u:";
+}
+
+fn js_call_user(fn_idx: int, args: string[]) -> string {
+    if (js_depth >= 64) {
+        if (len(js_error) == 0) {
+            js_error = "call depth limit exceeded (64)";
+        }
+        return "u:";
+    }
+    let saved_scope: int = js_scope;
+    let saved_returning: int = js_returning;
+    let saved_ret: string = js_ret_val;
+    js_next_scope = js_next_scope + 1;
+    let my_scope: int = js_next_scope;
+    js_scope = my_scope;
+    js_depth = js_depth + 1;
+    js_returning = 0;
+    // bind params
+    let params: string = js_fn_params[fn_idx];
+    if (len(params) > 0) {
+        if (js_param_cache_src != params) {
+            let nsplit: int = split_into(params, 44);
+            js_param_cache = css_parts;
+            js_param_cache_src = params;
+        }
+        let names: string[] = js_param_cache;
+        let n: int = len(names);
+        let i: int = 0;
+        while (i < n) {
+            let val: string = "u:";
+            if (i < len(args)) { val = args[i]; }
+            js_var_declare(names[i], val);
+            i = i + 1;
+        }
+    }
+    js_exec(js_fn_body[fn_idx]);
+    let result: string = "u:";
+    if (js_returning == 1) { result = js_ret_val; }
+    js_drop_scope(my_scope);
+    js_scope = saved_scope;
+    js_depth = js_depth - 1;
+    js_returning = saved_returning;
+    js_ret_val = saved_ret;
+    return result;
+}
+
+fn js_eval_call(node: int) -> string {
+    let callee: int = js_n_x[node];
+    // evaluate args first into a local array
+    let args: string[] = [];
+    let arg_node: int = js_n_y[node];
+    while (arg_node >= 0) {
+        push(args, js_eval(arg_node));
+        arg_node = js_n_next[arg_node];
+    }
+    let dotted: string = js_dotted(callee);
+    if (len(dotted) > 0) {
+        return js_call_named(dotted, args, callee);
+    }
+    // method call on a value: "abc".toUpperCase() etc
+    if (js_n_kind[callee] == 16) {
+        let obj: string = js_eval(js_n_x[callee]);
+        return js_call_method(obj, js_n_a[callee], args);
+    }
+    let fn_val: string = js_eval(callee);
+    if (char_at(fn_val, 0) == 102) {
+        let idx: int = js_fn_find(substr(fn_val, 2,
+                                          len(fn_val) - 2));
+        if (idx >= 0) { return js_call_user(idx, args); }
+    }
+    if (len(js_error) == 0) {
+        js_error = "not a function";
+    }
+    return "u:";
+}
+
+fn js_arg_str(args: string[], i: int) -> string {
+    if (i >= len(args)) { return ""; }
+    return js_to_str(args[i]);
+}
+
+fn js_arg_int(args: string[], i: int) -> int {
+    if (i >= len(args)) { return 0; }
+    return js_to_int(args[i]);
+}
+
+fn js_call_named(name: string, args: string[],
+                 callee: int) -> string {
+    if (name == "console.log" || name == "console.info" ||
+        name == "console.warn" || name == "console.error") {
+        let line: string = "";
+        let i: int = 0;
+        while (i < len(args)) {
+            if (i > 0) { line = line + " "; }
+            line = line + js_to_str(args[i]);
+            i = i + 1;
+        }
+        js_output(line, 1);
+        return "u:";
+    }
+    if (name == "alert") {
+        push(js_out, js_arg_str(args, 0));
+        dom_push(9, "[js] " + js_arg_str(args, 0), "");
+        return "u:";
+    }
+    if (name == "document.write" || name == "document.writeln") {
+        let text: string = "";
+        let i2: int = 0;
+        while (i2 < len(args)) {
+            text = text + js_to_str(args[i2]);
+            i2 = i2 + 1;
+        }
+        // plain text node; markup in write() is not re-parsed
+        dom_push(3, text, "");
+        js_output(text, 0);
+        return "u:";
+    }
+    if (name == "parseInt" || name == "parseFloat") {
+        return js_v_int(js_parse_signed(js_arg_str(args, 0)));
+    }
+    if (name == "String") {
+        return js_v_str(js_arg_str(args, 0));
+    }
+    if (name == "Number") {
+        return js_v_int(js_arg_int(args, 0));
+    }
+    if (name == "Boolean") {
+        if (len(args) > 0) {
+            return js_v_bool(js_truthy(args[0]));
+        }
+        return "b:0";
+    }
+    if (starts_with(name, "Math.") == 1) {
+        let m: string = substr(name, 5, len(name) - 5);
+        if (m == "floor" || m == "round" || m == "trunc") {
+            return js_v_int(js_arg_int(args, 0));
+        }
+        if (m == "abs") {
+            let v: int = js_arg_int(args, 0);
+            if (v < 0) { v = 0 - v; }
+            return js_v_int(v);
+        }
+        if (m == "max" || m == "min") {
+            if (len(args) == 0) { return js_v_int(0); }
+            let best: int = js_to_int(args[0]);
+            let i3: int = 1;
+            while (i3 < len(args)) {
+                let v2: int = js_to_int(args[i3]);
+                if (m == "max" && v2 > best) { best = v2; }
+                if (m == "min" && v2 < best) { best = v2; }
+                i3 = i3 + 1;
+            }
+            return js_v_int(best);
+        }
+        if (m == "pow") {
+            let base: int = js_arg_int(args, 0);
+            let exp: int = js_arg_int(args, 1);
+            let out: int = 1;
+            let i4: int = 0;
+            while (i4 < exp) { out = out * base; i4 = i4 + 1; }
+            return js_v_int(out);
+        }
+        if (m == "sqrt") {
+            let v3: int = js_arg_int(args, 0);
+            let r: int = 0;
+            while ((r + 1) * (r + 1) <= v3) { r = r + 1; }
+            return js_v_int(r);
+        }
+    }
+    // user function by name, or variable holding a function
+    if (find_sub(name, ".", 0) < 0) {
+        let var_idx: int = js_var_find(name);
+        if (var_idx >= 0 &&
+            char_at(js_var_val[var_idx], 0) == 102) {
+            let fv: string = js_var_val[var_idx];
+            let idx: int = js_fn_find(substr(fv, 2, len(fv) - 2));
+            if (idx >= 0) { return js_call_user(idx, args); }
+        }
+        let fn_idx: int = js_fn_find(name);
+        if (fn_idx >= 0) { return js_call_user(fn_idx, args); }
+    }
+    // string method via dotted chain base variable: s.trim()
+    if (js_n_kind[callee] == 16) {
+        let obj: string = js_eval(js_n_x[callee]);
+        return js_call_method(obj, js_n_a[callee], args);
+    }
+    if (len(js_error) == 0) {
+        js_error = "unsupported call: " + name;
+    }
+    return "u:";
+}
+
+fn js_call_method(obj: string, prop: string,
+                  args: string[]) -> string {
+    let s: string = js_to_str(obj);
+    if (prop == "toUpperCase") { return js_v_str(js_upper(s)); }
+    if (prop == "toLowerCase") { return js_v_str(lower_str(s)); }
+    if (prop == "trim") { return js_v_str(trim(s)); }
+    if (prop == "toString") { return js_v_str(s); }
+    if (prop == "charAt") {
+        let i: int = js_arg_int(args, 0);
+        if (i < 0 || i >= len(s)) { return js_v_str(""); }
+        return js_v_str(chr(char_at(s, i)));
+    }
+    if (prop == "indexOf") {
+        return js_v_int(find_sub(s, js_arg_str(args, 0), 0));
+    }
+    if (prop == "includes") {
+        if (find_sub(s, js_arg_str(args, 0), 0) >= 0) {
+            return "b:1";
+        }
+        return "b:0";
+    }
+    if (prop == "startsWith") {
+        return js_v_bool(starts_with(s, js_arg_str(args, 0)));
+    }
+    if (prop == "endsWith") {
+        let tail: string = js_arg_str(args, 0);
+        if (len(tail) > len(s)) { return "b:0"; }
+        if (substr(s, len(s) - len(tail), len(tail)) == tail) {
+            return "b:1";
+        }
+        return "b:0";
+    }
+    if (prop == "slice" || prop == "substring") {
+        let a: int = js_arg_int(args, 0);
+        let b: int = len(s);
+        if (len(args) > 1) { b = js_arg_int(args, 1); }
+        if (a < 0) { a = len(s) + a; }
+        if (b < 0) { b = len(s) + b; }
+        if (a < 0) { a = 0; }
+        if (b > len(s)) { b = len(s); }
+        if (b < a) { b = a; }
+        return js_v_str(substr(s, a, b - a));
+    }
+    if (prop == "repeat") {
+        let n: int = js_arg_int(args, 0);
+        if (n > 100) { n = 100; }
+        let out: string = "";
+        let i2: int = 0;
+        while (i2 < n) { out = out + s; i2 = i2 + 1; }
+        return js_v_str(out);
+    }
+    if (len(js_error) == 0) {
+        js_error = "unsupported method: " + prop;
+    }
+    return "u:";
+}
+
+fn js_exec(node: int) -> void {
+    if (node < 0) { return; }
+    if (js_step() == 0) { return; }
+    if (js_returning == 1 || js_break_flag == 1 ||
+        js_continue_flag == 1) { return; }
+    let kind: int = js_n_kind[node];
+    if (kind == 14) {
+        // hoist function declarations in this block
+        let s: int = js_n_x[node];
+        while (s >= 0) {
+            if (js_n_kind[s] == 15) {
+                js_fn_register(js_n_a[s], js_n_b[s], js_n_x[s]);
+            }
+            s = js_n_next[s];
+        }
+        let s2: int = js_n_x[node];
+        while (s2 >= 0) {
+            js_exec(s2);
+            if (js_returning == 1 || js_break_flag == 1 ||
+                js_continue_flag == 1) { s2 = -1; }
+            else { s2 = js_n_next[s2]; }
+        }
+        return;
+    }
+    if (kind == 15) {
+        js_fn_register(js_n_a[node], js_n_b[node], js_n_x[node]);
+        return;
+    }
+    if (kind == 9) {
+        let val: string = "u:";
+        if (js_n_x[node] >= 0) { val = js_eval(js_n_x[node]); }
+        js_var_declare(js_n_a[node], val);
+        return;
+    }
+    if (kind == 10) {
+        if (js_truthy(js_eval(js_n_x[node])) == 1) {
+            js_exec(js_n_y[node]);
+        } else { if (js_n_z[node] >= 0) {
+            js_exec(js_n_z[node]);
+        } }
+        return;
+    }
+    if (kind == 11) {
+        let go: int = 1;
+        while (go == 1) {
+            if (js_truthy(js_eval(js_n_x[node])) == 0) { go = 0; }
+            else {
+                js_exec(js_n_y[node]);
+                if (js_break_flag == 1) {
+                    js_break_flag = 0;
+                    go = 0;
+                }
+                js_continue_flag = 0;
+                if (js_returning == 1) { go = 0; }
+                if (js_steps > 300000) { go = 0; }
+            }
+        }
+        return;
+    }
+    if (kind == 12) {
+        if (js_n_x[node] >= 0) { js_exec(js_n_x[node]); }
+        let go2: int = 1;
+        while (go2 == 1) {
+            let cond_ok: int = 1;
+            if (js_n_y[node] >= 0) {
+                cond_ok = js_truthy(js_eval(js_n_y[node]));
+            }
+            if (cond_ok == 0) { go2 = 0; }
+            else {
+                js_exec(js_n_z[node]);
+                if (js_break_flag == 1) {
+                    js_break_flag = 0;
+                    go2 = 0;
+                }
+                js_continue_flag = 0;
+                if (js_returning == 1) { go2 = 0; }
+                if (go2 == 1 && js_n_w[node] >= 0) {
+                    let unused: string = js_eval(js_n_w[node]);
+                }
+                if (js_steps > 300000) { go2 = 0; }
+            }
+        }
+        return;
+    }
+    if (kind == 13) {
+        js_ret_val = "u:";
+        if (js_n_x[node] >= 0) {
+            js_ret_val = js_eval(js_n_x[node]);
+        }
+        js_returning = 1;
+        return;
+    }
+    if (kind == 21) { js_break_flag = 1; return; }
+    if (kind == 22) { js_continue_flag = 1; return; }
+    // expression statement
+    js_last = js_eval(node);
+}
+
+// Run source in the current JS realm; returns encoded last value.
+fn js_run_source(src: string) -> string {
+    // AST arrays keep growing: registered function bodies point
+    // into them across runs in the same realm.
+    js_steps = 0;
+    js_last = "u:";
+    let prog: int = js_parse_program(src);
+    if (len(js_p_err) > 0) {
+        js_error = "SyntaxError: " + js_p_err;
+        return "u:";
+    }
+    js_exec(prog);
+    if (js_returning == 1) {
+        js_last = js_ret_val;
+        js_returning = 0;
+    }
+    return js_last;
+}
+
+// Page scripts: fresh realm, run collected <script> source,
+// surface errors as a visible node.
+fn js_run_page() -> void {
+    js_reset_all();
+    if (len(trim(js_page_src)) == 0) { return; }
+    let unused: string = js_run_source(js_page_src);
+    if (len(js_error) > 0) {
+        dom_push(9, "[js error] " + js_error, "");
+    }
+}
