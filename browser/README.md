@@ -56,3 +56,5 @@ pobiera bajty i rysuje piksele. CORS blokuje obce strony bez
 naglowkow, demo z tego samego origin dziala zawsze.
 
 SZ: c!PawBrowser PL parser/DOM/CSS/JS;CORS ER honest;demo OK
+
+Google goal: type `google.com` or `google.com/search?q=pawverse`. Host tries direct fetch, then own PawSnap Hub proxy (`localStorage.paw_hub`, see PROXY.md), then PawLang renders PawSearch fallback (google-like, own index, honest label). `paw://search?q=...` renders it immediately.
