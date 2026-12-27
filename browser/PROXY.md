@@ -36,3 +36,9 @@ that is the road to beating Chromium for our use, not a wrapper.
 PL: blad CORS jest uczciwie pokazywany, demo z tego samego
 origin dziala zawsze, publiczne proxy nie bedzie uzywane.
 SZ: c!PawBrowser CORS ER honest;demo same-origin;proxy own spec
+
+## Implemented 2026-12-27
+
+Hub `GET /api/v1/fetch?url=` in pawsnap-hub `hub.py`: https only, allowlist google.com/www.google.com + antlerpaw.github.io, SSRF private-IP guard, redirects re-checked max 3, 256 KB cap, 5 s timeout, text/html only, CORS `*`, cache 60 s. Live only on a running hub server (VPS postponed); GitHub Pages is static and cannot proxy. PawBrowser host tries direct, then `localStorage.paw_hub` proxy, then PawLang PawSearch fallback (`browser_status(5)`), so google.com loads a search page today and real Google HTML once a hub is live.
+
+SZ: c!PB google direct>hub-proxy>PawSearch;-public-proxy

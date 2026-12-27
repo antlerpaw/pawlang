@@ -60,7 +60,8 @@ check("main boots to paw://home", () => {
 check("home has links and lines", () => {
   assert.ok(ex.browser_link_count() >= 4);
   assert.ok(ex.browser_line_count() > 8);
-  assert.equal(cstr(ex.browser_link_href(4)), "https://example.com/");
+  assert.equal(cstr(ex.browser_link_href(4)), "https://www.google.com/");
+  assert.equal(cstr(ex.browser_link_href(5)), "https://example.com/");
 });
 check("render paints pixels", () => {
   pixels.clear();
@@ -286,3 +287,20 @@ check2("CSS class/id/align/font-size/display/bold", () => {
   assert.ok(!lines.join(" ").includes("hidden para"), lines.join("|"));
 });
 console.log("browser engine tests done, extra total: " + extra);
+check2("google.com fetch then PawSearch fallback status5", () => {
+  setUrl("https://www.google.com/search?q=pawverse");
+  assert.equal(ex.browser_need_fetch(), 1);
+  ex.browser_status(5);
+  assert.equal(ex.browser_status_code(), 5);
+  assert.equal(ex.browser_need_fetch(), 0);
+  const texts=[]; for(let i=0;i<ex.browser_node_count();i++) texts.push(cstr(ex.browser_node_text(i)));
+  assert.ok(texts.join(" ").includes("Google"), texts.join("|"));
+  assert.ok(texts.join(" ").includes("Pawverse metaverse"), texts.join("|"));
+  assert.ok(texts.join(" ").includes("PawSearch"), texts.join("|"));
+});
+check2("paw://search renders immediately, query decoded+escaped", () => {
+  setUrl("paw://search?q=paw%20lang%3Cscript%3E");
+  assert.equal(ex.browser_need_fetch(), 0);
+  const texts=[]; for(let i=0;i<ex.browser_node_count();i++) texts.push(cstr(ex.browser_node_text(i)));
+  assert.ok(texts.join(" ").includes("paw lang<script>"), texts.join("|")); // escaped in HTML, decoded as text, never a tag
+});

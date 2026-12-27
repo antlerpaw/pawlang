@@ -838,6 +838,7 @@ fn home_html() -> string {
       "PawSnap Hub and cipher</a></li>" +
       "<li><a href=\"paw://demo/index.html\">" +
       "Same-origin demo: CSS + JS engine</a></li>" +
+      "<li><a href=\"https://www.google.com/\">Google (PawSearch fallback)</a></li>" +
       "<li><a href=\"https://example.com/\">example.com</a></li>" +
       "</ul><hr>" +
       "<p>Type a URL in the address bar and press Enter, or " +
@@ -848,11 +849,133 @@ fn home_html() -> string {
       "</body></html>";
 }
 
+
+// ---------- Google goal: direct/proxy fetch, PawSearch fallback ----------
+// Host tries google.com direct, then own PawSnap Hub proxy
+// (localStorage paw_hub) - never a public proxy. If CORS blocks
+// both, browser_status(5) renders this PawLang search page:
+// google-like layout, own index, honest label. Not Google HTML.
+fn is_google_url(u: string) -> int {
+    if (starts_with(u, "https://www.google.com") == 1) { return 1; }
+    if (starts_with(u, "https://google.com") == 1) { return 1; }
+    if (starts_with(u, "http://www.google.com") == 1) { return 1; }
+    if (starts_with(u, "http://google.com") == 1) { return 1; }
+    if (starts_with(u, "paw://search") == 1) { return 1; }
+    return 0;
+}
+fn url_decode(s: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c == 43) { out = out + " "; i = i + 1; }
+        else { if (c == 37 && i + 2 < len(s)) {
+            let h: int = hex_val(char_at(s, i + 1)) * 16 +
+                         hex_val(char_at(s, i + 2));
+            if (h >= 32 && h < 127) { out = out + chr(h); }
+            else { out = out + " "; }
+            i = i + 3;
+        } else { out = out + chr(c); i = i + 1; } }
+    }
+    return out;
+}
+fn query_of(u: string) -> string {
+    let p: int = find_sub(u, "q=", 0);
+    if (p < 0) { return ""; }
+    let rest: string = substr(u, p + 2, len(u) - p - 2);
+    let amp: int = find_sub(rest, "&", 0);
+    if (amp >= 0) { rest = substr(rest, 0, amp); }
+    return url_decode(rest);
+}
+fn esc_html(s: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c == 60) { out = out + "&lt;"; }
+        else { if (c == 62) { out = out + "&gt;"; }
+        else { if (c == 38) { out = out + "&amp;"; }
+        else { if (c == 34) { out = out + "&quot;"; }
+        else { out = out + chr(c); } } } }
+        i = i + 1;
+    }
+    return out;
+}
+fn result_item(q: string, title: string, url: string,
+               desc: string) -> string {
+    let hay: string = lower_str(title + " " + url + " " + desc);
+    if (len(q) > 0 && find_sub(hay, lower_str(q), 0) < 0) {
+        return "";
+    }
+    return "<h2><a href=\"" + url + "\">" + title + "</a></h2>" +
+           "<p>" + url + " - " + desc + "</p>";
+}
+fn google_html(q0: string) -> string {
+    let q: string = esc_html(q0);
+    let items: string = "";
+    items = items + result_item(q0, "Pawverse metaverse",
+      "https://antlerpaw.github.io/pawverse/",
+      "snake puppygirl battle royale rocket lobby shop passes");
+    items = items + result_item(q0, "Antler and Paw Labs",
+      "https://antlerpaw.github.io/",
+      "metaverse world districts agents games pawverse");
+    items = items + result_item(q0, "PawLang",
+      "https://antlerpaw.github.io/pawlang/",
+      "own language wasm browser pawbrowser compiler");
+    items = items + result_item(q0, "PawSnap Hub",
+      "https://antlerpaw.github.io/pawsnap-hub/",
+      "source control dens cipher proxy fetch");
+    items = items + result_item(q0, "Paw Rhythm",
+      "https://antlerpaw.github.io/paw-rhythm/",
+      "osu rhythm music standard taiko catch mania");
+    items = items + result_item(q0, "PawCraft",
+      "https://antlerpaw.github.io/pawcraft/",
+      "minecraft blocks building survival");
+    if (len(items) == 0) {
+        items = "<p>No PawSearch hits. Try: pawverse, pawlang, " +
+          "rhythm, minecraft, cipher.</p>" +
+          result_item("", "Pawverse metaverse",
+            "https://antlerpaw.github.io/pawverse/",
+            "snake puppygirl battle royale rocket");
+    }
+    let head: string = "<html><head><title>Google - PawSearch" +
+      "</title><style>body{background:#ffffff} " +
+      "h1{color:#4285f4} h2{color:#1a0dab}</style></head><body>";
+    if (len(q0) == 0) {
+        return head + "<h1>Google</h1>" +
+          "<p>PawSearch fallback: direct google.com and own hub " +
+          "proxy were CORS-blocked, so PawLang renders this " +
+          "search page. Honest label, own index.</p>" +
+          "<p>Type in address bar: google.com/search?q=pawverse" +
+          "</p><ul>" +
+          "<li><a href=\"https://www.google.com/search?q=pawverse\">Search pawverse</a></li>" +
+          "<li><a href=\"https://www.google.com/search?q=pawlang\">Search pawlang</a></li>" +
+          "<li><a href=\"https://www.google.com/search?q=rhythm\">Search rhythm</a></li>" +
+          "<li><a href=\"paw://home\">PawBrowser home</a></li>" +
+          "</ul><p>PL: wyszukiwarka PawSearch, CORS zablokowal " +
+          "google.com, proxy hub w PROXY.md.</p>" +
+          "<p>SZ: c!PB google CORS;PawSearch fallback;proxy own</p>" +
+          "</body></html>";
+    }
+    return head + "<h1>Google</h1><p>Results for: " + q +
+      " (PawSearch own index, CORS fallback)</p>" + items +
+      "<hr><ul>" +
+      "<li><a href=\"https://www.google.com/\">Google home</a></li>" +
+      "<li><a href=\"paw://home\">PawBrowser home</a></li></ul>" +
+      "<p>SZ: c!PB search q=" + q + ";PawSearch</p></body></html>";
+}
+
 fn go_to(url: string) -> int {
     cur_url = normalize_url(url);
     edit_url = cur_url;
     editing = 0;
     scroll_y = 0;
+    if (starts_with(cur_url, "paw://search") == 1) {
+        truncated = 0; status_code = 5;
+        let ghtml: string = google_html(query_of(cur_url));
+        parse_html(str_ptr(ghtml), len(ghtml));
+        status_code = 5; need_fetch = 0; return 0;
+    }
     if (cur_url == "paw://home") {
         truncated = 0;
         status_code = 0;
@@ -899,6 +1022,13 @@ fn error_html(code: int) -> string {
 }
 fn browser_status(code: int) -> void {
     status_code = code;
+    if (code == 5) {
+        need_fetch = 0;
+        let ghtml: string = google_html(query_of(cur_url));
+        parse_html(str_ptr(ghtml), len(ghtml));
+        status_code = 5;
+        return;
+    }
     if (code == 2 || code == 4) {
         need_fetch = 0;
         let html: string = error_html(code);

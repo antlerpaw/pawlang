@@ -22,8 +22,8 @@ address bar, CSS subset, JS engine: lexer/parser/interpreter)
 compiled to
 WebAssembly. This page is thin host glue: fetch bytes, blit
 pixels, forward keys/taps. Same-origin demo always works;
-cross-origin sites without CORS headers show an honest error
-page (no public proxy).<br>
+google.com: direct, then own hub proxy (localStorage paw_hub),
+then PawSearch fallback page in PawLang. No public proxy.<br>
 PL: przegladarka napisana w PawLang; ta strona to tylko cienki
 host. SZ: c!PawBrowser PL CSS+JS;CORS ER honest;demo OK</p>
 <canvas id="screen" width="640" height="480"></canvas>
@@ -57,18 +57,29 @@ function cstr(ptr) {
   while (b[e]) e++;
   return new TextDecoder().decode(b.subarray(ptr, e));
 }
+function isGoogle(url) {
+  try { const h = new URL(url).hostname;
+    return h === "google.com" || h === "www.google.com"; }
+  catch (e) { return false; }
+}
 async function hostFetch(url) {
-  // paw://demo/... is the bundled same-origin demo.
   if (url.startsWith("paw://demo/"))
     return fetch("demo/" + url.slice("paw://demo/".length));
-  try { return await fetch(url); }
-  catch (e) {
-    // Fallback: our own Pages origin by absolute path, so
-    // antlerpaw.github.io links work even from a mirror.
-    const u = new URL(url);
-    if (u.hostname === "antlerpaw.github.io")
-      return fetch(u.pathname + u.search);
-    throw e;
+  try { return await fetch(url); } catch (e0) {
+    const hub = localStorage.getItem("paw_hub");
+    if (hub) {
+      try {
+        const r = await fetch(hub.replace(/\/$/, "") +
+          "/api/v1/fetch?url=" + encodeURIComponent(url));
+        if (r.ok) return r;
+      } catch (e1) {}
+    }
+    try {
+      const u = new URL(url);
+      if (u.hostname === "antlerpaw.github.io")
+        return fetch(u.pathname + u.search);
+    } catch (e2) {}
+    throw e0;
   }
 }
 async function maybeFetch() {
@@ -78,13 +89,13 @@ async function maybeFetch() {
   fetching = url;
   try {
     const res = await hostFetch(url);
-    if (!res.ok) { ex.browser_status(4); fetching = ""; return; }
+    if (!res.ok) { ex.browser_status(isGoogle(url) ? 5 : 4); fetching = ""; return; }
     const buf = new Uint8Array(await res.arrayBuffer());
     const cap = ex.browser_input_cap();
     new Uint8Array(memory.buffer).set(buf.subarray(0, cap),
       ex.browser_input_ptr());
     ex.browser_load_buf(buf.length);
-  } catch (e) { ex.browser_status(2); }
+  } catch (e) { ex.browser_status(isGoogle(url) ? 5 : 2); }
   fetching = "";
 }
 function toFb(e) {
