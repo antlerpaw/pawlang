@@ -479,7 +479,7 @@ fn parse_program() -> void {
 // bool values (i32), arrays incl. nested int[][]/string[][]/
 // bool[][] and deeper (literal, index
 // read/write, len, push with doubling growth, bounds/null trap,
-// aliasing, array params/returns/globals; heap at 65536..262144,
+// aliasing, array params/returns/globals; heap at 65536..4194304 (64 pages, PawBrowser/AAA),
 // leaked by design like the x86-64 runtime), string values
 // (variables/params/returns/globals, literals in linear memory,
 // + concat, ==/!=, len, s[i]/char_at, substr, chr, int_to_str,
@@ -617,7 +617,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "len" || n == "push" || n == "pop" || n == "remove" ||
            n == "insert" || n == "reverse" ||
            n == "exit" ||
-           n == "char_at" || n == "substr" || n == "chr" ||
+           n == "char_at" || n == "substr" || n == "str_from_buf" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
            n == "getenv" || n == "arg" || n == "arg_count" ||
            n == "write_stdout" || n == "read_line" ||
@@ -660,7 +660,7 @@ fn expr_type(e: int) -> int {
             n == "str_ptr" || n == "len" || n == "char_at" ||
             n == "str_to_int" || n == "arg_count" ||
             n == "write_file" || n == "exec") { return 1; }
-        if (n == "substr" || n == "chr" || n == "int_to_str" ||
+        if (n == "substr" || n == "str_from_buf" || n == "chr" || n == "int_to_str" ||
             n == "getenv" || n == "arg" || n == "read_line" ||
             n == "read_bytes" || n == "read_file") {
             return 2;
@@ -728,6 +728,19 @@ fn gen_call(e: int) -> void {
         }
         gen_expr(node_a[e]);
         emit("    call $__arr_len");
+        return;
+    }
+    if (n == "str_from_buf") {
+        // str_from_buf(ptr, len) -> string: copy len bytes out of
+        // linear memory (PawBrowser input/text buffers). The
+        // caller NUL-terminates at ptr+len first.
+        if (node_a[e] < 0 || node_next[node_a[e]] < 0) {
+            die("wasm backend: str_from_buf(ptr, len) needs 2 args");
+        }
+        gen_expr(node_a[e]);
+        emit("    i32.const 0");
+        gen_expr(node_next[node_a[e]]);
+        emit("    call $__str_substr");
         return;
     }
     if (n == "char_at" || n == "substr" || n == "str_to_int") {
@@ -1245,7 +1258,7 @@ fn global_init(g: int) -> int {
 fn gen_runtime() -> void {
     let lines: string[] = [
         "  (; array+string runtime: header len/cap/data, i32 elems,",
-        "     bump heap 65536..262144 leaked by design; bounds/null",
+        "     bump heap 65536..4194304 leaked by design; bounds/null",
         "     trap mirrors the x86-64 runtime panic ;)",
         "  (func $__alloc (param i32) (result i32)",
         "    (local i32)",
@@ -1277,7 +1290,7 @@ fn gen_runtime() -> void {
         "    i32.add",
         "    global.set $__heap",
         "    global.get $__heap",
-        "    i32.const 262144",
+        "    i32.const 4194304",
         "    i32.gt_s",
         "    if",
         "    unreachable",
@@ -2544,7 +2557,7 @@ fn gen_program() -> void {
              "exec" + chr(34) +
              " (func $exec (param i32 i32) (result i32)))");
     }
-    emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 4)");
+    emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 64)");
     emit("  (global $__heap (mut i32) (i32.const 65536))");
     gen_runtime();
     gen_host_runtime();

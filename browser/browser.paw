@@ -1,0 +1,802 @@
+// PawBrowser - a web browser written in PawLang.
+//
+// Everything that makes it a browser lives here, in PawLang,
+// compiled to WebAssembly by pawc-wasm: the HTML parser subset,
+// the DOM (parallel arrays), entity decoding, URL normalization
+// and relative resolution, word-wrap layout, link hit testing,
+// the address bar editor, scrolling and all rendering into the
+// framebuffer (hand-drawn 3x5 glyphs from wasm/stdlib.paw).
+//
+// The host (index.html, thin JS glue a browser page cannot avoid)
+// only: puts fetched bytes into the input buffer, calls frame /
+// click / scroll, blits fb_pixel to a canvas and forwards keys.
+// It contains no parsing, layout or navigation logic. Fetch and
+// TLS are the host's, like every wasm program; a PawLang TLS and
+// a PawLang JavaScript engine are the next stages, not faked here.
+//
+// Host ABI:
+//   browser_input_ptr() / browser_input_cap()
+//     host writes the fetched HTML bytes there, then calls
+//     browser_load_buf(len).
+//   frame(tick, key) -> 1 when the host must fetch browser_url()
+//     (never for paw://home, PawLang serves that page itself).
+//   browser_click(x, y) -> 1 when a link was hit, fetch the URL.
+//   browser_status(0 ok | 1 loading | 2 error/CORS | 3 truncated)
+// Keys: printable = type in the address bar, 8 backspace,
+// 13 go, 1/2 scroll up/down, / focus address bar, r reload,
+// h home (the last three only while not editing).
+
+include "../wasm/stdlib.paw";
+
+// ---------- fixed buffers below the wasm heap (65536..) ----------
+// stdlib uses up to 42367; input 45056..57343, url scratch after.
+fn browser_input_ptr() -> int { return 45056; }
+fn browser_input_cap() -> int { return 12288; }
+
+// ---------- DOM: parallel arrays, one row per node ----------
+// kind: 1 h1, 2 h2, 3 text/p, 4 link, 5 li, 6 title, 7 img, 8 hr
+let dom_kind: int[];
+let dom_text: string[];
+let dom_href: string[];
+
+// ---------- layout lines ----------
+let line_text: string[];
+let line_kind: int[];
+let line_link: int[];   // index into dom_* of the link, or -1
+
+let page_title: string = "PawBrowser";
+let cur_url: string = "paw://home";
+let edit_url: string = "paw://home";
+let editing: int = 0;
+let need_fetch: int = 0;
+let status_code: int = 0;
+let scroll_y: int = 0;
+let truncated: int = 0;
+
+// ---------- parser state ----------
+let src_ptr: int = 0;
+let src_len: int = 0;
+let cur_len: int = 0; // text bytes at 43008..45055, built once at flush
+let ctx_h: int = 0;        // 1 or 2 inside h1/h2/h3
+let ctx_li: int = 0;
+let ctx_title: int = 0;
+let ctx_href: string = ""; // non-empty inside <a href=...>
+let skip_depth: int = 0;   // inside script/style
+
+fn byte_at(i: int) -> int { return peek8(src_ptr + i); }
+
+fn lower_c(c: int) -> int {
+    if (c >= 65 && c <= 90) { return c + 32; }
+    return c;
+}
+
+fn is_space(c: int) -> int {
+    if (c == 32 || c == 9 || c == 10 || c == 13) { return 1; }
+    return 0;
+}
+
+fn trim(s: string) -> string {
+    let a: int = 0;
+    let b: int = len(s);
+    while (a < b && is_space(char_at(s, a)) == 1) { a = a + 1; }
+    while (b > a && is_space(char_at(s, b - 1)) == 1) { b = b - 1; }
+    return substr(s, a, b - a);
+}
+
+fn starts_with(s: string, pre: string) -> int {
+    if (len(s) < len(pre)) { return 0; }
+    if (substr(s, 0, len(pre)) == pre) { return 1; }
+    return 0;
+}
+
+fn find_sub(s: string, needle: string, from: int) -> int {
+    let i: int = from;
+    while (i + len(needle) <= len(s)) {
+        if (substr(s, i, len(needle)) == needle) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn lower_str(s: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(s)) {
+        out = out + chr(lower_c(char_at(s, i)));
+        i = i + 1;
+    }
+    return out;
+}
+
+// ---------- DOM building ----------
+fn dom_push(kind: int, text: string, href: string) -> void {
+    push(dom_kind, kind);
+    push(dom_text, text);
+    push(dom_href, href);
+}
+
+fn flush_text() -> void {
+    poke8(43008 + cur_len, 0);
+    let raw: string = str_from_buf(43008, cur_len);
+    cur_len = 0;
+    let t: string = trim(raw);
+    if (len(t) == 0) { return; }
+    if (ctx_title == 1) {
+        page_title = t;
+        dom_push(6, t, "");
+        return;
+    }
+    if (ctx_h == 1) { dom_push(1, t, ""); return; }
+    if (ctx_h == 2) { dom_push(2, t, ""); return; }
+    if (len(ctx_href) > 0) { dom_push(4, t, ctx_href); return; }
+    if (ctx_li == 1) { dom_push(5, t, ""); return; }
+    dom_push(3, t, "");
+}
+
+fn append_char(c: int) -> void {
+    if (skip_depth > 0) { return; }
+    if (cur_len >= 2000) { flush_text(); }
+    if (is_space(c) == 1) {
+        if (cur_len > 0 && peek8(43008 + cur_len - 1) != 32) {
+            poke8(43008 + cur_len, 32);
+            cur_len = cur_len + 1;
+        }
+        return;
+    }
+    if (c >= 128) {
+        poke8(43008 + cur_len, 63); // '?' per UTF-8 char, ASCII font
+        cur_len = cur_len + 1;
+        return;
+    }
+    if (c >= 32 && c < 127) {
+        poke8(43008 + cur_len, c);
+        cur_len = cur_len + 1;
+    }
+}
+
+// Entity at src[i] == '&': returns chars consumed, 0 if none.
+fn try_entity(i: int) -> int {
+    let semi: int = -1;
+    let j: int = i + 1;
+    while (j < src_len && j < i + 10) {
+        if (byte_at(j) == 59) { semi = j; j = src_len; }
+        else { j = j + 1; }
+    }
+    if (semi < 0) { return 0; }
+    let name: string = "";
+    let k: int = i + 1;
+    while (k < semi) {
+        name = name + chr(lower_c(byte_at(k)));
+        k = k + 1;
+    }
+    let used: int = semi - i + 1;
+    if (name == "amp") { append_char(38); return used; }
+    if (name == "lt") { append_char(60); return used; }
+    if (name == "gt") { append_char(62); return used; }
+    if (name == "quot") { append_char(34); return used; }
+    if (name == "apos" || name == "#39") {
+        append_char(39); return used;
+    }
+    if (name == "nbsp") { append_char(32); return used; }
+    if (name == "copy") { append_char(99); return used; }
+    return 0;
+}
+
+// Attribute value from a lowercased-tag-with-original-values pair:
+// search name= in the lowered copy, read the value from the raw.
+fn attr_value(raw: string, name: string) -> string {
+    let low: string = lower_str(raw);
+    let at: int = find_sub(low, name + "=", 0);
+    if (at < 0) { return ""; }
+    let i: int = at + len(name) + 1;
+    while (i < len(raw) && is_space(char_at(raw, i)) == 1) {
+        i = i + 1;
+    }
+    if (i >= len(raw)) { return ""; }
+    let q: int = char_at(raw, i);
+    if (q == 34 || q == 39) {
+        let start: int = i + 1;
+        let end: int = find_sub(raw, chr(q), start);
+        if (end < 0) { end = len(raw); }
+        return substr(raw, start, end - start);
+    }
+    let start2: int = i;
+    while (i < len(raw) && is_space(char_at(raw, i)) == 0 &&
+           char_at(raw, i) != 62) {
+        i = i + 1;
+    }
+    return substr(raw, start2, i - start2);
+}
+
+fn tag_name(raw: string) -> string {
+    let low: string = lower_str(raw);
+    let i: int = 0;
+    if (len(low) > 0 && char_at(low, 0) == 47) { i = 1; }
+    let out: string = "";
+    while (i < len(low)) {
+        let c: int = char_at(low, i);
+        if ((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) {
+            out = out + chr(c);
+            i = i + 1;
+        } else { i = len(low); }
+    }
+    return out;
+}
+
+fn is_block(name: string) -> int {
+    if (name == "p" || name == "div" || name == "section" ||
+        name == "article" || name == "header" || name == "footer" ||
+        name == "main" || name == "ul" || name == "ol" ||
+        name == "table" || name == "tr" || name == "blockquote" ||
+        name == "pre" || name == "nav" || name == "figure") {
+        return 1;
+    }
+    return 0;
+}
+
+fn handle_tag(raw: string) -> void {
+    let closing: int = 0;
+    if (len(raw) > 0 && char_at(raw, 0) == 47) { closing = 1; }
+    let name: string = tag_name(raw);
+    if (name == "script" || name == "style") {
+        if (closing == 0) { skip_depth = skip_depth + 1; }
+        else { if (skip_depth > 0) { skip_depth = skip_depth - 1; } }
+        return;
+    }
+    if (skip_depth > 0) { return; }
+    if (name == "title") {
+        flush_text();
+        if (closing == 0) { ctx_title = 1; } else { ctx_title = 0; }
+        return;
+    }
+    if (name == "h1" || name == "h2" || name == "h3" ||
+        name == "h4" || name == "h5" || name == "h6") {
+        flush_text();
+        if (closing == 1) { ctx_h = 0; }
+        else { if (name == "h1") { ctx_h = 1; } else { ctx_h = 2; } }
+        return;
+    }
+    if (name == "a") {
+        flush_text();
+        if (closing == 1) { ctx_href = ""; }
+        else { ctx_href = attr_value(raw, "href"); }
+        return;
+    }
+    if (name == "li") {
+        flush_text();
+        if (closing == 0) { ctx_li = 1; } else { ctx_li = 0; }
+        return;
+    }
+    if (name == "br") { flush_text(); return; }
+    if (name == "hr") {
+        flush_text();
+        dom_push(8, "", "");
+        return;
+    }
+    if (name == "img" && closing == 0) {
+        flush_text();
+        let alt: string = attr_value(raw, "alt");
+        if (len(alt) > 0) { dom_push(7, "[img: " + alt + "]", ""); }
+        else { dom_push(7, "[img]", ""); }
+        return;
+    }
+    if (is_block(name) == 1) { flush_text(); return; }
+    // inline tags (b, i, span, code, ...) change nothing
+}
+
+fn parse_html(ptr: int, n: int) -> void {
+    dom_kind = [];
+    dom_text = [];
+    dom_href = [];
+    page_title = "PawBrowser";
+    cur_len = 0;
+    ctx_h = 0;
+    ctx_li = 0;
+    ctx_title = 0;
+    ctx_href = "";
+    skip_depth = 0;
+    src_ptr = ptr;
+    src_len = n;
+    let i: int = 0;
+    while (i < src_len) {
+        let c: int = byte_at(i);
+        if (c == 60) {
+            // comment <!-- ... -->
+            if (i + 3 < src_len && byte_at(i + 1) == 33 &&
+                byte_at(i + 2) == 45 && byte_at(i + 3) == 45) {
+                i = i + 4;
+                let done: int = 0;
+                while (i + 2 < src_len && done == 0) {
+                    if (byte_at(i) == 45 && byte_at(i + 1) == 45 &&
+                        byte_at(i + 2) == 62) {
+                        i = i + 3;
+                        done = 1;
+                    } else { i = i + 1; }
+                }
+            } else {
+                let tag: string = "";
+                i = i + 1;
+                let in_q: int = 0;
+                let done: int = 0;
+                while (i < src_len && done == 0) {
+                    let tc: int = byte_at(i);
+                    i = i + 1;
+                    if (in_q == 0 && tc == 62) { done = 1; }
+                    else {
+                        if (tc == 34 || tc == 39) {
+                            if (in_q == tc) { in_q = 0; }
+                            else { if (in_q == 0) { in_q = tc; } }
+                        }
+                        if (len(tag) < 1024 && tc < 128) {
+                            tag = tag + chr(tc);
+                        }
+                    }
+                }
+                handle_tag(tag);
+            }
+        } else { if (c == 38) {
+            let used: int = try_entity(i);
+            if (used > 0) { i = i + used; }
+            else { append_char(c); i = i + 1; }
+        } else { if (c >= 128 && c < 192) {
+            i = i + 1;
+        } else {
+            append_char(c);
+            i = i + 1;
+        } } }
+    }
+    flush_text();
+    layout();
+}
+
+// ---------- layout: word wrap into lines ----------
+fn wrap_width(kind: int) -> int {
+    if (kind == 1) { return 36; }
+    if (kind == 2) { return 48; }
+    return 74;
+}
+
+fn line_height(kind: int) -> int {
+    if (kind == 1) { return 28; }
+    if (kind == 2) { return 22; }
+    if (kind == 8) { return 14; }
+    return 16;
+}
+
+fn push_line(text: string, kind: int, link: int) -> void {
+    push(line_text, text);
+    push(line_kind, kind);
+    push(line_link, link);
+}
+
+fn wrap_node(idx: int) -> void {
+    let kind: int = dom_kind[idx];
+    let text: string = dom_text[idx];
+    let link: int = -1;
+    if (kind == 4) { link = idx; }
+    if (kind == 8) { push_line("", 8, -1); return; }
+    let prefix: string = "";
+    if (kind == 5) { prefix = "- "; }
+    let width: int = wrap_width(kind) - len(prefix);
+    // Lines are substrings of the node text: no per-word concat,
+    // so a 12K page does not leak O(n^2) heap while wrapping.
+    let line_start: int = 0;
+    let line_end: int = 0;
+    let i: int = 0;
+    while (i < len(text)) {
+        let j: int = i;
+        while (j < len(text) && char_at(text, j) != 32) { j = j + 1; }
+        if (j - i > width) {
+            if (line_end > line_start) {
+                push_line(prefix + substr(text, line_start,
+                          line_end - line_start), kind, link);
+                prefix = "  ";
+            }
+            let k: int = i;
+            while (j - k > width) {
+                push_line(prefix + substr(text, k, width), kind, link);
+                prefix = "  ";
+                k = k + width;
+            }
+            line_start = k;
+            line_end = j;
+        } else {
+            if (line_end == line_start) {
+                line_start = i;
+                line_end = j;
+            } else {
+                if (j - line_start <= width) { line_end = j; }
+                else {
+                    push_line(prefix + substr(text, line_start,
+                              line_end - line_start), kind, link);
+                    prefix = "  ";
+                    line_start = i;
+                    line_end = j;
+                }
+            }
+        }
+        i = j + 1;
+    }
+    if (line_end > line_start) {
+        push_line(prefix + substr(text, line_start,
+                  line_end - line_start), kind, link);
+    }
+    if (kind == 1 || kind == 2 || kind == 3 || kind == 5) {
+        push_line("", 0, -1);
+    }
+}
+
+fn layout() -> void {
+    line_text = [];
+    line_kind = [];
+    line_link = [];
+    let i: int = 0;
+    while (i < len(dom_kind)) {
+        if (dom_kind[i] != 6) { wrap_node(i); }
+        i = i + 1;
+    }
+    scroll_y = 0;
+}
+
+fn content_height() -> int {
+    let h: int = 0;
+    let i: int = 0;
+    while (i < len(line_kind)) {
+        if (line_kind[i] == 0) { h = h + 8; }
+        else { h = h + line_height(line_kind[i]); }
+        i = i + 1;
+    }
+    return h;
+}
+
+// ---------- URL handling, all in PawLang ----------
+fn normalize_url(s0: string) -> string {
+    let s: string = trim(s0);
+    if (len(s) == 0) { return "paw://home"; }
+    if (starts_with(s, "paw://") == 1) { return s; }
+    if (starts_with(s, "http://") == 1) { return s; }
+    if (starts_with(s, "https://") == 1) { return s; }
+    return "https://" + s;
+}
+
+fn origin_of(url: string) -> string {
+    let p: int = find_sub(url, "://", 0);
+    if (p < 0) { return url; }
+    let slash: int = find_sub(url, "/", p + 3);
+    if (slash < 0) { return url; }
+    return substr(url, 0, slash);
+}
+
+fn resolve_url(base: string, href0: string) -> string {
+    let href: string = trim(href0);
+    if (len(href) == 0) { return base; }
+    if (char_at(href, 0) == 35) { return base; } // #fragment
+    if (starts_with(href, "http://") == 1) { return href; }
+    if (starts_with(href, "https://") == 1) { return href; }
+    if (starts_with(href, "paw://") == 1) { return href; }
+    if (starts_with(href, "//") == 1) {
+        let p: int = find_sub(base, "://", 0);
+        if (p > 0) { return substr(base, 0, p) + ":" + href; }
+        return "https:" + href;
+    }
+    if (char_at(href, 0) == 47) { return origin_of(base) + href; }
+    // relative to the directory of base
+    let dir: string = origin_of(base) + "/";
+    let p2: int = find_sub(base, "://", 0);
+    if (p2 >= 0) {
+        let last: int = -1;
+        let i: int = p2 + 3;
+        while (i < len(base)) {
+            if (char_at(base, i) == 47) { last = i; }
+            i = i + 1;
+        }
+        if (last > p2 + 2) { dir = substr(base, 0, last + 1); }
+    }
+    while (starts_with(href, "../") == 1) {
+        href = substr(href, 3, len(href) - 3);
+        // strip one directory level off dir (keep origin)
+        let trimmed: string = substr(dir, 0, len(dir) - 1);
+        let last2: int = -1;
+        let i2: int = 0;
+        while (i2 < len(trimmed)) {
+            if (char_at(trimmed, i2) == 47) { last2 = i2; }
+            i2 = i2 + 1;
+        }
+        if (last2 > 0) { dir = substr(trimmed, 0, last2 + 1); }
+    }
+    if (starts_with(href, "./") == 1) {
+        href = substr(href, 2, len(href) - 2);
+    }
+    return dir + href;
+}
+
+// ---------- rendering ----------
+fn draw_text(x: int, y: int, s: string, scale: int,
+             color: int) -> void {
+    let i: int = 0;
+    while (i < len(s)) {
+        let mask: int = glyph_mask(char_at(s, i));
+        let row: int = 0;
+        while (row < 5) {
+            let bits: int = (mask >> (12 - row * 3)) & 7;
+            let col: int = 0;
+            while (col < 3) {
+                if (((bits >> (2 - col)) & 1) == 1) {
+                    draw_rect(x + i * 4 * scale + col * scale,
+                              y + row * scale, scale, scale, color);
+                }
+                col = col + 1;
+            }
+            row = row + 1;
+        }
+        i = i + 1;
+    }
+}
+
+fn kind_color(kind: int) -> int {
+    if (kind == 1) { return 11141120; }  // #AA0000
+    if (kind == 2) { return 170; }       // #0000AA
+    if (kind == 4) { return 5592575; }   // #5555FF link blue
+    if (kind == 7) { return 5592405; }   // gray img
+    return 1118481;                      // near black #111111
+}
+
+fn kind_scale(kind: int) -> int {
+    if (kind == 1) { return 4; }
+    if (kind == 2) { return 3; }
+    return 2;
+}
+
+fn render(tick: int) -> void {
+    fb_clear(16775918); // #FFF6EE warm paper
+    // address bar
+    draw_rect(0, 0, 640, 44, 16744576); // #FF7A00-ish band
+    draw_disc(22, 26, 9, 16777215);
+    draw_disc(12, 14, 4, 16777215);
+    draw_disc(22, 11, 4, 16777215);
+    draw_disc(32, 14, 4, 16777215);
+    draw_rect(46, 8, 540, 28, 16777215);
+    if (editing == 1) { draw_rect(46, 34, 540, 3, 11141120); }
+    let shown: string = edit_url;
+    if (len(shown) > 64) {
+        shown = substr(shown, len(shown) - 64, 64);
+    }
+    draw_text(54, 15, shown, 2, 1118481);
+    if (editing == 1 && (tick / 30) % 2 == 0) {
+        draw_rect(54 + len(shown) * 8, 14, 3, 14, 11141120);
+    }
+    draw_text(594, 15, "GO", 2, 16777215);
+    // status / title strip
+    let strip: string = page_title;
+    if (status_code == 1) { strip = "LOADING... " + strip; }
+    if (status_code == 2) { strip = "ERROR/CORS - " + strip; }
+    if (status_code == 3 || truncated == 1) {
+        strip = strip + " (TRUNCATED 12K)";
+    }
+    if (len(strip) > 76) { strip = substr(strip, 0, 76); }
+    draw_text(12, 50, strip, 2, 11162880);
+    draw_rect(0, 66, 640, 2, 11162880);
+    // page lines
+    let y: int = 74 - scroll_y;
+    let i: int = 0;
+    while (i < len(line_kind)) {
+        let kind: int = line_kind[i];
+        let h: int = 8;
+        if (kind != 0) { h = line_height(kind); }
+        if (y + h > 68 && y < 480 && kind != 0) {
+            if (kind == 8) {
+                draw_rect(12, y + 6, 616, 2, 11184810);
+            } else {
+                draw_text(12, y + 2, line_text[i], kind_scale(kind),
+                          kind_color(kind));
+                if (kind == 4) {
+                    draw_rect(12, y + 13, len(line_text[i]) * 8, 1,
+                              kind_color(4));
+                }
+            }
+        }
+        y = y + h;
+        i = i + 1;
+    }
+    // scrollbar
+    let total: int = content_height();
+    if (total > 400) {
+        draw_rect(632, 68, 6, 412, 11184810);
+        let thumb: int = 412 * 400 / total;
+        if (thumb < 24) { thumb = 24; }
+        let max_scroll: int = total - 400;
+        let ty: int = 68;
+        if (max_scroll > 0) {
+            ty = 68 + (412 - thumb) * scroll_y / max_scroll;
+        }
+        draw_rect(632, ty, 6, thumb, 11141120);
+    }
+}
+
+// ---------- navigation ----------
+fn home_html() -> string {
+    return "<html><head><title>PawBrowser home</title></head>" +
+      "<body><h1>PawBrowser</h1>" +
+      "<p>A browser written in PawLang: HTML parser, DOM, " +
+      "layout, links and this page are PawLang compiled to " +
+      "WebAssembly. The host only fetches bytes and blits " +
+      "pixels.</p>" +
+      "<h2>Start</h2><ul>" +
+      "<li><a href=\"https://antlerpaw.github.io/\">" +
+      "Antler and Paw Labs</a></li>" +
+      "<li><a href=\"https://antlerpaw.github.io/pawverse/\">" +
+      "Pawverse metaverse</a></li>" +
+      "<li><a href=\"https://antlerpaw.github.io/pawsnap-hub/\">" +
+      "PawSnap Hub and cipher</a></li>" +
+      "<li><a href=\"https://example.com/\">example.com</a></li>" +
+      "</ul><hr>" +
+      "<p>Type a URL in the address bar and press Enter, or " +
+      "tap a link. Scroll with wheel, arrows or swipe. " +
+      "No JavaScript engine yet, no CSS yet: text, headings, " +
+      "lists, links and image alt text render today.</p>" +
+      "</body></html>";
+}
+
+fn go_to(url: string) -> int {
+    cur_url = normalize_url(url);
+    edit_url = cur_url;
+    editing = 0;
+    scroll_y = 0;
+    if (cur_url == "paw://home") {
+        truncated = 0;
+        status_code = 0;
+        let html: string = home_html();
+        parse_html(str_ptr(html), len(html));
+        need_fetch = 0;
+        return 0;
+    }
+    status_code = 1;
+    need_fetch = 1;
+    return 1;
+}
+
+fn browser_load_buf(n: int) -> int {
+    let m: int = n;
+    truncated = 0;
+    if (m > browser_input_cap()) {
+        m = browser_input_cap();
+        truncated = 1;
+    }
+    if (m < 0) { m = 0; }
+    parse_html(browser_input_ptr(), m);
+    need_fetch = 0;
+    if (truncated == 1) { status_code = 3; }
+    else { status_code = 0; }
+    return len(dom_kind);
+}
+
+fn browser_status(code: int) -> void {
+    status_code = code;
+    if (code == 2) { need_fetch = 0; }
+}
+
+fn browser_scroll(dy: int) -> void {
+    scroll_y = scroll_y + dy;
+    let max_scroll: int = content_height() - 400;
+    if (max_scroll < 0) { max_scroll = 0; }
+    if (scroll_y > max_scroll) { scroll_y = max_scroll; }
+    if (scroll_y < 0) { scroll_y = 0; }
+}
+
+fn browser_click(x: int, y: int) -> int {
+    if (y < 44) {
+        if (x > 586) { return go_to(edit_url); }
+        editing = 1;
+        return 0;
+    }
+    editing = 0;
+    let ly: int = 74 - scroll_y;
+    let i: int = 0;
+    while (i < len(line_kind)) {
+        let h: int = 8;
+        if (line_kind[i] != 0) { h = line_height(line_kind[i]); }
+        if (y >= ly && y < ly + h && line_link[i] >= 0) {
+            let href: string = dom_href[line_link[i]];
+            return go_to(resolve_url(cur_url, href));
+        }
+        ly = ly + h;
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn handle_key(key: int) -> void {
+    if (key == 0) { return; }
+    if (editing == 1) {
+        if (key == 13 || key == 10) {
+            let unused: int = go_to(edit_url);
+            return;
+        }
+        if (key == 8) {
+            if (len(edit_url) > 0) {
+                edit_url = substr(edit_url, 0, len(edit_url) - 1);
+            }
+            return;
+        }
+        if (key == 27) { editing = 0; edit_url = cur_url; return; }
+        if (key >= 32 && key < 127 && len(edit_url) < 200) {
+            edit_url = edit_url + chr(key);
+        }
+        return;
+    }
+    if (key == 1) { browser_scroll(0 - 64); return; }
+    if (key == 2) { browser_scroll(64); return; }
+    if (key == 47) { editing = 1; return; }        // /
+    if (key == 114) {                              // r reload
+        let unused2: int = go_to(cur_url);
+        return;
+    }
+    if (key == 104) {                              // h home
+        let unused3: int = go_to("paw://home");
+        return;
+    }
+}
+
+fn frame(tick: int, key: int) -> int {
+    handle_key(key);
+    render(tick);
+    return need_fetch;
+}
+
+// ---------- getters for host and tests ----------
+fn browser_url() -> string { return cur_url; }
+fn browser_title() -> string { return page_title; }
+fn browser_node_count() -> int { return len(dom_kind); }
+fn browser_line_count() -> int { return len(line_kind); }
+fn browser_need_fetch() -> int { return need_fetch; }
+fn browser_scroll_y() -> int { return scroll_y; }
+fn browser_link_count() -> int {
+    let n: int = 0;
+    let i: int = 0;
+    while (i < len(dom_kind)) {
+        if (dom_kind[i] == 4) { n = n + 1; }
+        i = i + 1;
+    }
+    return n;
+}
+fn browser_node_kind(i: int) -> int {
+    if (i < 0 || i >= len(dom_kind)) { return -1; }
+    return dom_kind[i];
+}
+fn browser_node_text(i: int) -> string {
+    if (i < 0 || i >= len(dom_text)) { return ""; }
+    return dom_text[i];
+}
+fn browser_line_text(i: int) -> string {
+    if (i < 0 || i >= len(line_text)) { return ""; }
+    return line_text[i];
+}
+fn browser_link_href(i: int) -> string {
+    let n: int = 0;
+    let j: int = 0;
+    while (j < len(dom_kind)) {
+        if (dom_kind[j] == 4) {
+            if (n == i) { return resolve_url(cur_url, dom_href[j]); }
+            n = n + 1;
+        }
+        j = j + 1;
+    }
+    return "";
+}
+fn browser_resolve(href: string) -> string {
+    return resolve_url(cur_url, href);
+}
+fn browser_set_url(url: string) -> int { return go_to(url); }
+
+fn main() -> int {
+    dom_kind = [];
+    dom_text = [];
+    dom_href = [];
+    line_text = [];
+    line_kind = [];
+    line_link = [];
+    let unused: int = go_to("paw://home");
+    render(0);
+    say("PawBrowser - PawLang browser on wasm");
+    return 0;
+}

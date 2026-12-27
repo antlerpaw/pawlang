@@ -264,7 +264,7 @@ shifts right and appends at `i == len`, `reverse` reverses
 in place with empty/single as no-ops; null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
-a bump heap at 65536..262144 in linear
+a bump heap at 65536..4194304 (64 pages) in linear
 memory (leaked by design, like the x86-64 runtime);
 out-of-bounds and null-array access trap, mirroring the x86-64
 panic, and `len` of a null array is 0. Strings are values too:
@@ -323,6 +323,17 @@ with Snake and Puppygirl vs Jelenie bundled as PawLang game
 cores, drawing only with `pal16`; the browser host only provides
 framebuffer, keys, random, print, a beep player and two clocks.
 Plan and limits: `docs/WASM-TEMPLEOS-PLAN.md`.
+
+`browser/` is PawBrowser, a web browser written in PawLang on
+wasm: HTML parser subset, DOM, word-wrap layout, link hit
+testing and relative URL resolution, address bar editor and all
+rendering in `browser/browser.paw`; the host page only fetches
+bytes, blits pixels and forwards input. Live:
+https://antlerpaw.github.io/pawlang/browser/ - details and
+honest gaps (no JS engine yet, no CSS yet, CORS, 12 KB cap) in
+`browser/README.md`. New wasm builtin `str_from_buf(ptr, len)`
+copies bytes out of linear memory into a string. PL:
+przegladarka w PawLang. SZ: c!PawBrowser PL;host=fetch+fb;JS=-;CSS=-
 
 ## Limitations (honest list)
 

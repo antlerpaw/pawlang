@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PawBrowser - browser in PawLang</title>
+<style>
+  body { background:#1a0f14; color:#ffe9d6; font-family:monospace;
+    display:flex; flex-direction:column; align-items:center;
+    gap:10px; margin:14px; }
+  canvas { width:min(97vw,640px); aspect-ratio:4/3; background:#fff6ee;
+    border:3px solid #ff7a00; border-radius:14px; touch-action:none;
+    image-rendering:pixelated; }
+  p { max-width:640px; text-align:center; margin:0; }
+  a { color:#ffb066; }
+</style>
+</head>
+<body>
+<h1>PawBrowser</h1>
+<p>EN: a browser written in PawLang (parser, DOM, layout, links,
+address bar) compiled to WebAssembly. This page is thin host glue:
+fetch bytes, blit pixels, forward keys/taps. No JS engine or CSS
+yet; CORS may block some sites.<br>
+PL: przegladarka napisana w PawLang; ta strona to tylko cienki
+host. SZ: c!PawBrowser PL;JS=-engine;CSS=-</p>
+<canvas id="screen" width="640" height="480"></canvas>
+<p>Tap address bar, type, Enter. Tap links. Wheel / arrows /
+swipe scroll. <a href="../">PawLang</a></p>
+<script>
+"use strict";
+// Thin host ONLY. All browser logic is in browser.paw (PawLang).
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+const img = ctx.createImageData(640, 480);
+let memory = null, ex = null, tick = 0, pendingKey = 0, fetching = "";
+function setPixel(x, y, c) {
+  if (x < 0 || x >= 640 || y < 0 || y >= 480) return;
+  const o = (y * 640 + x) * 4;
+  img.data[o] = (c >> 16) & 255; img.data[o+1] = (c >> 8) & 255;
+  img.data[o+2] = c & 255; img.data[o+3] = 255;
+}
+const env = {
+  print_i32: () => {}, print_str: () => {},
+  fb_pixel: setPixel,
+  fb_clear: (c) => { for (let y=0;y<480;y++) for (let x=0;x<640;x++) setPixel(x,y,c); },
+  key_poll: () => pendingKey,
+  rand_below: (n) => Math.floor(Math.random()*n),
+  beep: () => {},
+  timer_now_s: () => Math.floor(Date.now()/1000),
+  timer_ms: () => Math.floor(performance.now()),
+};
+function cstr(ptr) {
+  const b = new Uint8Array(memory.buffer); let e = ptr;
+  while (b[e]) e++;
+  return new TextDecoder().decode(b.subarray(ptr, e));
+}
+async function maybeFetch() {
+  if (!ex || !ex.browser_need_fetch()) return;
+  const url = cstr(ex.browser_url());
+  if (url === fetching) return;
+  fetching = url;
+  try {
+    const res = await fetch(url);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    const cap = ex.browser_input_cap();
+    new Uint8Array(memory.buffer).set(buf.subarray(0, cap),
+      ex.browser_input_ptr());
+    ex.browser_load_buf(buf.length);
+  } catch (e) { ex.browser_status(2); }
+  fetching = "";
+}
+function toFb(e) {
+  const r = canvas.getBoundingClientRect();
+  const t = e.changedTouches ? e.changedTouches[0] : e;
+  return [Math.floor((t.clientX-r.left)*640/r.width),
+          Math.floor((t.clientY-r.top)*480/r.height)];
+}
+let downAt = null;
+canvas.addEventListener("pointerdown", (e) => { downAt = toFb(e); });
+canvas.addEventListener("pointerup", (e) => {
+  const [x, y] = toFb(e);
+  if (downAt && Math.abs(y-downAt[1]) > 24) ex.browser_scroll(downAt[1]-y);
+  else ex.browser_click(x, y);
+  downAt = null; maybeFetch();
+});
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault(); ex.browser_scroll(Math.sign(e.deltaY)*64);
+}, { passive:false });
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowUp") pendingKey = 1;
+  else if (e.key === "ArrowDown") pendingKey = 2;
+  else if (e.key === "Enter") pendingKey = 13;
+  else if (e.key === "Backspace") pendingKey = 8;
+  else if (e.key === "Escape") pendingKey = 27;
+  else if (e.key.length === 1) pendingKey = e.key.charCodeAt(0);
+  else return;
+  e.preventDefault();
+});
+function loop() {
+  if (ex) {
+    ex.frame(tick++, pendingKey);
+    pendingKey = 0;
+    ctx.putImageData(img, 0, 0);
+    maybeFetch();
+  }
+  requestAnimationFrame(loop);
+}
+fetch("browser.wasm").then(r => r.arrayBuffer())
+  .then(b => WebAssembly.instantiate(b, { env }))
+  .then(({ instance }) => {
+    memory = instance.exports.memory;
+    ex = instance.exports;
+    ex.main();
+    loop();
+  });
+</script>
+</body>
+</html>

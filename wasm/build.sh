@@ -30,4 +30,5 @@ build_wasm wasm/examples/files.paw wasm/examples/files.wasm
 build_wasm templeos-paw/templeos.paw templeos-paw/wasm/templeos.wasm
 build_wasm templeos-paw/snake.paw templeos-paw/wasm/snake.wasm
 build_wasm templeos-paw/puppygirl.paw templeos-paw/wasm/puppygirl.wasm
+build_wasm browser/browser.paw browser/browser.wasm
 echo "wasm build OK"

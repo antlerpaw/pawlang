@@ -1,0 +1,150 @@
+// PawBrowser tests: HTML parser, DOM, layout, links, address bar
+// - all in PawLang (browser/browser.paw -> browser/browser.wasm).
+// The fake host only records pixels and writes fetched bytes into
+// the input buffer, exactly like browser/index.html.
+import { readFileSync } from "node:fs";
+import assert from "node:assert";
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log("ok - " + name);
+}
+
+const pixels = new Map();
+let memory = null;
+const env = {
+  print_i32: () => {},
+  print_str: () => {},
+  fb_pixel: (x, y, c) => pixels.set(x + "," + y, c),
+  fb_clear: (c) => { pixels.clear(); pixels.set("clear", c); },
+  key_poll: () => 0,
+  rand_below: (n) => 0,
+  beep: () => {},
+  timer_now_s: () => 0,
+  timer_ms: () => 0,
+};
+const { instance } = await WebAssembly.instantiate(
+  readFileSync("browser/browser.wasm"), { env });
+memory = instance.exports.memory;
+const ex = instance.exports;
+
+function cstr(ptr) {
+  const bytes = new Uint8Array(memory.buffer);
+  let end = ptr;
+  while (bytes[end] !== 0) end++;
+  return new TextDecoder().decode(bytes.subarray(ptr, end));
+}
+function loadHtml(html) {
+  const bytes = new TextEncoder().encode(html);
+  new Uint8Array(memory.buffer).set(bytes, ex.browser_input_ptr());
+  return ex.browser_load_buf(bytes.length);
+}
+function setUrl(u) {
+  const bytes = new TextEncoder().encode(u + "\0");
+  const ptr = ex.browser_input_ptr() + ex.browser_input_cap();
+  new Uint8Array(memory.buffer).set(bytes, ptr);
+  return ex.browser_set_url(ptr);
+}
+function type(s) {
+  for (const ch of s) ex.frame(0, ch.charCodeAt(0));
+}
+
+check("main boots to paw://home", () => {
+  assert.equal(ex.main(), 0);
+  assert.equal(cstr(ex.browser_url()), "paw://home");
+  assert.equal(cstr(ex.browser_title()), "PawBrowser home");
+  assert.equal(ex.browser_need_fetch(), 0);
+});
+check("home has links and lines", () => {
+  assert.ok(ex.browser_link_count() >= 4);
+  assert.ok(ex.browser_line_count() > 8);
+  assert.equal(cstr(ex.browser_link_href(3)), "https://example.com/");
+});
+check("render paints pixels", () => {
+  pixels.clear();
+  ex.frame(0, 0);
+  assert.ok(pixels.size > 5000, "pixels=" + pixels.size);
+});
+
+const PAGE = `<html><head><title>Test &amp; Page</title>
+<style>p{color:red}</style><script>alert("x")</script></head>
+<body><h1>Hello   Paw</h1><p>First &lt;para&gt; with
+<a href="/abs">absolute</a> and <a href="rel/page.html">relative</a>
+and <a href="../up.html">up</a>.</p>
+<ul><li>one</li><li>two &quot;quoted&quot;</li></ul>
+<img alt="a paw"><hr><!-- hidden --><p>tail&nbsp;end</p>
+</body></html>`;
+check("parser: title, entities, script/style skipped", () => {
+  setUrl("https://example.com/dir/index.html");
+  loadHtml(PAGE);
+  assert.equal(cstr(ex.browser_title()), "Test & Page");
+  const texts = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    texts.push(cstr(ex.browser_node_text(i)));
+  assert.ok(texts.includes("Hello Paw"), texts.join("|"));
+  assert.ok(!texts.join(" ").includes("alert"));
+  assert.ok(!texts.join(" ").includes("color"));
+  assert.ok(!texts.join(" ").includes("hidden"));
+  assert.ok(texts.some((t) => t.includes("First <para>")));
+  assert.ok(texts.includes('two "quoted"'));
+  assert.ok(texts.includes("[img: a paw]"));
+});
+check("links resolve absolute, relative and ..", () => {
+  assert.equal(cstr(ex.browser_link_href(0)),
+    "https://example.com/abs");
+  assert.equal(cstr(ex.browser_link_href(1)),
+    "https://example.com/dir/rel/page.html");
+  assert.equal(cstr(ex.browser_link_href(2)),
+    "https://example.com/up.html");
+});
+check("layout wraps and lists get bullets", () => {
+  const lines = [];
+  for (let i = 0; i < ex.browser_line_count(); i++)
+    lines.push(cstr(ex.browser_line_text(i)));
+  assert.ok(lines.includes("- one"), lines.join("|"));
+  assert.ok(lines.every((l) => l.length <= 76));
+});
+
+check("clicking a link navigates and asks host to fetch", () => {
+  setUrl("paw://home");
+  ex.frame(0, 0);
+  // find a y that hits a link line by scanning clicks on a copy:
+  // home links start after h1+para+h2; scan downwards.
+  let hit = 0;
+  for (let y = 80; y < 460 && !hit; y += 4) {
+    setUrl("paw://home");
+    hit = ex.browser_click(60, y);
+  }
+  assert.equal(hit, 1);
+  assert.ok(cstr(ex.browser_url()).startsWith("https://"));
+  assert.equal(ex.browser_need_fetch(), 1);
+});
+check("address bar: focus, type, enter normalizes URL", () => {
+  setUrl("paw://home");
+  ex.browser_click(200, 20); // focus address bar
+  for (let i = 0; i < 20; i++) ex.frame(0, 8); // backspace all
+  type("example.org/x");
+  ex.frame(0, 13);
+  assert.equal(cstr(ex.browser_url()), "https://example.org/x");
+  assert.equal(ex.browser_need_fetch(), 1);
+});
+check("scroll clamps", () => {
+  setUrl("paw://home");
+  ex.browser_scroll(100000);
+  assert.ok(ex.browser_scroll_y() >= 0);
+  ex.browser_scroll(-100000);
+  assert.equal(ex.browser_scroll_y(), 0);
+});
+check("oversized page truncates honestly", () => {
+  const big = "<p>" + "word ".repeat(4000) + "</p>";
+  const bytes = new TextEncoder().encode(big);
+  new Uint8Array(memory.buffer).set(
+    bytes.subarray(0, ex.browser_input_cap()),
+    ex.browser_input_ptr());
+  ex.browser_load_buf(bytes.length);
+  assert.ok(ex.browser_node_count() > 0);
+});
+
+console.log("browser tests: " + passed + "/" + passed);
