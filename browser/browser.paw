@@ -59,7 +59,9 @@ let stack_cls: string[];
 let stack_id: string[];
 let stack_inline: string[];
 let stack_eid: int[];      // element registry id per stack level
-let elem_chain: string[];  // id -> "tag.cls#id[attr=enc];..." chain
+let elem_chain: string[];  // id -> "tag.cls#id[attr=enc]~id;..." chain
+let elem_parent: int[];    // id -> parent element id, -1 at root
+let elem_tag: string[];    // id -> tag name (css.paw pseudo)
 
 // ---------- layout lines ----------
 let line_text: string[];
@@ -169,12 +171,20 @@ fn push_element(name: string, raw: string) -> void {
     let id0: string = attr_value(raw, "id");
     if (len(id0) > 0) { seg = seg + "#" + id0; }
     seg = seg + parse_attrs(raw);
+    // ~id marker: css.paw reads sibling position from the
+    // elem_parent/elem_tag registry for structural pseudo
+    // classes (totals only exist once parsing finishes).
+    let eid: int = len(elem_chain);
+    seg = seg + "~" + int_to_str(eid);
     let chain: string = seg;
+    let parent: int = -1;
     if (len(stack_eid) > 0) {
-        chain = elem_chain[stack_eid[len(stack_eid) - 1]] +
-                ";" + seg;
+        parent = stack_eid[len(stack_eid) - 1];
+        chain = elem_chain[parent] + ";" + seg;
     }
     push(elem_chain, chain);
+    push(elem_parent, parent);
+    push(elem_tag, name);
     push(stack_tag, name);
     push(stack_cls, cls0);
     push(stack_id, id0);
@@ -477,7 +487,13 @@ fn handle_tag(raw: string) -> void {
     let name: string = tag_name(raw);
     if (name == "script") {
         flush_text();
-        if (closing == 0) { ctx_script = ctx_script + 1; }
+        if (closing == 0) {
+            // register as sibling for CSS :nth-child; the
+            // raw-text capture below does not need the stack
+            push_element(name, raw);
+            pop_element();
+            ctx_script = ctx_script + 1;
+        }
         else {
             if (ctx_script > 0) { ctx_script = ctx_script - 1; }
             js_page_src = js_page_src + chr(10);
@@ -486,7 +502,11 @@ fn handle_tag(raw: string) -> void {
     }
     if (name == "style") {
         flush_text();
-        if (closing == 0) { ctx_style = ctx_style + 1; }
+        if (closing == 0) {
+            push_element(name, raw);
+            pop_element();
+            ctx_style = ctx_style + 1;
+        }
         else {
             if (ctx_style > 0) { ctx_style = ctx_style - 1; }
         }
@@ -517,6 +537,16 @@ fn handle_tag(raw: string) -> void {
             name != "img" && name != "meta" && name != "link" &&
             name != "input" && len(name) > 0) {
             push_element(name, raw);
+        } else {
+            // void elements still count as siblings for CSS
+            // :nth-child (img/hr register below with their
+            // DOM node, so they are not registered twice)
+            if ((name == "br" || name == "meta" ||
+                 name == "link" || name == "input") &&
+                len(name) > 0) {
+                push_element(name, raw);
+                pop_element();
+            }
         }
     }
     if (name == "title") {
@@ -597,6 +627,8 @@ fn parse_html(ptr: int, n: int) -> void {
     stack_inline = [];
     stack_eid = [];
     elem_chain = [];
+    elem_parent = [];
+    elem_tag = [];
     css_reset();
     js_page_src = "";
     page_bg = 16775918;
@@ -1370,6 +1402,8 @@ fn main() -> int {
     stack_inline = [];
     stack_eid = [];
     elem_chain = [];
+    elem_parent = [];
+    elem_tag = [];
     css_reset();
     js_reset_all();
     line_text = [];

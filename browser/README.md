@@ -25,9 +25,16 @@ Everything that makes it a browser, in PawLang:
   `tag.class#id` selectors, descendant and child (`>`)
   combinators, comma lists, attribute selectors
   `[a] [a=v] [a~=v] [a|=v] [a^=v] [a$=v] [a*=v]` with
-  optional `i`/`s` flag, real specificity (id 100,
-  class/attr 10, tag 1) then source order, pseudo classes
-  stripped, multi-class elements, `color`, `background(-color)`,
+  optional `i`/`s` flag, structural pseudo classes
+  `:first-child` `:last-child` `:only-child`
+  `:nth-child(an+b)` `:nth-last-child` `:first-of-type`
+  `:last-of-type` `:only-of-type` `:nth-of-type`
+  `:nth-last-of-type` `:not(compound)` `:root` `:link`
+  (sibling position from an element registry; dynamic
+  `:hover` stripped, `:empty`/`:has`/`:is`/`:where` rules
+  skipped), real specificity (id 100, class/attr/pseudo
+  10, tag 1, `:not` adds its argument) then source order,
+  multi-class elements, `color`, `background(-color)`,
   `font-size`, `text-align`, `font-weight`, `display: none`,
   inline styles, body background. Sibling selectors
   are skipped, never faked
@@ -74,6 +81,6 @@ uklad, linki i pasek adresu w PawLang na wasm; host tylko
 pobiera bajty i rysuje piksele. CORS blokuje obce strony bez
 naglowkow, demo z tego samego origin dziala zawsze.
 
-SZ: c!PawBrowser PL CSS desc/child/compound/attr/spec JS arr/obj/arrow/tmpl;CORS ER;demo OK
+SZ: c!PawBrowser PL CSS desc/child/compound/attr/pseudo-nth-not/spec JS arr/obj/arrow/tmpl;CORS ER;demo OK
 
 Google goal: type `google.com` or `google.com/search?q=pawverse`. Host tries direct fetch, then own PawSnap Hub proxy (`localStorage.paw_hub`, see PROXY.md), then PawLang renders PawSearch fallback (google-like, own index, honest label). `paw://search?q=...` renders it immediately.

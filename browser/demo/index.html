@@ -13,12 +13,23 @@ div > p { font-weight: bold; }
 p.hot.big { background-color: #d9f99d; }
 p[data-kind="attr"] { color: #7c2d12; background-color: #ffedd5; }
 a[href$=".html"] { font-weight: bold; }
+.pseudo li:first-child { color: red; font-weight: bold; }
+.pseudo li:nth-child(2) { color: #008800; }
+.pseudo li:nth-child(3) { color: #aa0066; }
+.pseudo li:last-child { color: blue; }
+.pseudo li:not(:first-child) { background-color: #e0f2fe; }
 </style></head>
 <body>
 <h1>Same-origin demo</h1>
 <p>This page is served from the same origin as PawBrowser, so
 no CORS block. Colors, centering and sizes come from the
 PawLang CSS subset (tag, class and id selectors).</p>
+<ul class="pseudo">
+<li>li:first-child red bold</li>
+<li>li:nth-child(2) green</li>
+<li>li:nth-child(3) pink</li>
+<li>li:last-child blue, :not bg</li>
+</ul>
 <p class="hot">Class selector: red and bold.</p>
 <p id="big">Id selector: big on yellow.</p>
 <p class="gone">You should not see this (display none).</p>

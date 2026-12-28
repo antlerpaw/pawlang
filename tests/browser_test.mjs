@@ -416,3 +416,86 @@ check2("CSS attribute selectors all ops flag specificity", () => {
   assert.equal(ex.browser_node_color(at("badop")), -1);
 });
 console.log("browser attr tests done, extra total: " + extra);
+check2("CSS structural pseudo nth/not/root/link/of-type", () => {
+  loadHtml(`<html><head><title>csspseudo</title><style>
+    li:not(.zz) { color: #121212; }
+    li:first-child { color: #110000; }
+    li:last-child { color: #220000; }
+    li:nth-child(0n+3) { color: #330000; }
+    li:nth-child(odd) { background-color: #010101; }
+    li:nth-child(even) { background-color: #020202; }
+    li:nth-last-child(2) { font-weight: bold; }
+    li:nth-child(1), li:nth-child(5) { text-align: center; }
+    li:nth-child(banana) { color: #cc0000; }
+    li:nth-child(2 of li) { background-color: #050505; }
+    p:first-of-type { color: #440000; }
+    p:last-of-type { color: #550000; }
+    p:nth-of-type(2) { color: #660000; }
+    p:first-child { color: #141414; }
+    .spec { color: #111111; }
+    .spec2 { color: #131313; }
+    p:only-of-type { color: #770000; }
+    span:only-child { color: #880000; }
+    p:not(.hot) { text-align: right; }
+    p:not(#nope) { background-color: #030303; }
+    a:link { color: #990000; }
+    a:not([href]) { color: #aa0000; }
+    html:root p.rooty { color: #151515; }
+    body:root p.rooty2 { color: #161616; }
+    p:empty { color: #bb0000; }
+    p:has(b) { background-color: #040404; }
+    div > :nth-child(-n+2) { font-weight: bold; }
+    </style></head><body>
+    <ul><li>one</li><li>two</li><li>three</li><li>four</li>
+    <li>five</li></ul>
+    <div><span>mid</span><p>para1</p><p class="hot">para2</p>
+    <span>tail</span><p>para3</p></div>
+    <div><p>lonely</p></div>
+    <div><span>onlyspan</span></div>
+    <div><p class="spec">specfirst</p><p>specsecond</p></div>
+    <ul><li>specmate</li><li class="spec2">specnot</li><li>specend</li></ul>
+    <div><a href="/x">linkyes</a> <a>linkno</a></div>
+    <div><p class="rooty">rooty</p><p class="rooty2">rooty2</p>
+    <p class="eh">emptyhas</p></div>
+    </body></html>`);
+  const rows = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    rows.push([cstr(ex.browser_node_text(i)), i]);
+  const at = (t) => rows.find(([x]) => x === t)[1];
+  const col = (t) => ex.browser_node_color(at(t));
+  assert.equal(col("one"), 0x110000);
+  assert.equal(ex.browser_node_bg(at("one")), 0x010101);
+  assert.equal(ex.browser_node_align(at("one")), 1);
+  assert.equal(col("two"), 0x121212);
+  assert.equal(ex.browser_node_bg(at("two")), 0x020202);
+  assert.equal(col("three"), 0x330000);
+  assert.equal(ex.browser_node_bold(at("four")), 1);
+  assert.equal(col("five"), 0x220000);
+  assert.equal(ex.browser_node_align(at("five")), 1);
+  assert.equal(col("para1"), 0x440000);
+  assert.equal(col("para2"), 0x660000);
+  assert.equal(col("para3"), 0x550000);
+  assert.equal(ex.browser_node_align(at("para1")), 2);
+  assert.equal(ex.browser_node_align(at("para2")), 0);
+  assert.equal(ex.browser_node_bg(at("para2")), 0x030303);
+  assert.equal(col("lonely"), 0x770000);
+  assert.equal(col("onlyspan"), 0x880000);
+  assert.equal(col("mid"), -1);
+  assert.equal(ex.browser_node_bold(at("mid")), 1);
+  assert.equal(ex.browser_node_bold(at("tail")), 0);
+  // pseudo=10: p:first-child (11) beats later .spec (10);
+  // :not adds argument: li:not(.zz) (11) beats later .spec2
+  assert.equal(col("specfirst"), 0x141414);
+  assert.equal(col("specmate"), 0x110000);
+  assert.equal(col("specnot"), 0x121212);
+  assert.equal(col("specend"), 0x330000); // nth-child(3) after last-child
+  assert.equal(col("linkyes"), 0x990000);
+  assert.equal(col("linkno"), 0xaa0000);
+  assert.equal(col("rooty"), 0x151515);
+  assert.equal(col("rooty2"), 0x660000); // body:root never
+  // :empty/:has unsupported: rules skipped, never faked
+  assert.equal(col("emptyhas"), 0x550000); // last-of-type, not :empty
+  assert.equal(ex.browser_node_bg(at("emptyhas")), 0x030303);
+  assert.equal(ex.browser_node_bold(at("emptyhas")), 0);
+});
+console.log("browser pseudo tests done, extra total: " + extra);

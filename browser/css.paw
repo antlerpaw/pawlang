@@ -4,11 +4,18 @@
 //   selectors: tag, .class, #id, * , compound tag.class#id,
 //   descendant and child (>) combinators, comma lists,
 //   attribute selectors [a] [a=v] [a~=v] [a|=v] [a^=v]
-//   [a$=v] [a*=v] with optional i/s flag, pseudo classes
+//   [a$=v] [a*=v] with optional i/s flag, structural pseudo
+//   classes :first-child :last-child :only-child
+//   :nth-child(an+b) :nth-last-child :first-of-type
+//   :last-of-type :only-of-type :nth-of-type
+//   :nth-last-of-type :not(compound) :root :link (sibling
+//   position from the elem_parent/elem_tag registry in
+//   browser.paw, ~id chain marker), dynamic pseudo classes
 //   stripped (:hover matches base), real specificity
-//   (id=100 class/attr=10 tag=1), source order inside
-//   equal specificity, inline style last. Sibling (+ ~)
-//   selectors are skipped, never faked.
+//   (id=100 class/attr/pseudo=10 tag=1, :not adds its
+//   argument only), source order inside equal specificity,
+//   inline style last. Sibling (+ ~) selectors and
+//   :empty/:has/:is/:where are skipped, never faked.
 //   A rule matching an ancestor inherits to the text node.
 //   properties: color, background / background-color,
 //   font-size (px -> glyph scale 1..4), text-align
@@ -324,11 +331,14 @@ fn css_norm_sel(sel0: string) -> string {
             i = i + used;
         } else { if (c == 43 || c == 126 || c == 64) {
             return ""; // sibling combinators / at-rules: skip
-        } else { if (c == 58) { // :pseudo, strip name and (...)
+        } else { if (c == 58) { // :pseudo
             i = i + 1;
+            let is_elem: int = 0;
             if (i < len(sel) && char_at(sel, i) == 58) {
+                is_elem = 1; // ::before etc: stripped below
                 i = i + 1;
             }
+            let pst: int = i;
             while (i < len(sel) &&
                    ((char_at(sel, i) >= 97 &&
                      char_at(sel, i) <= 122) ||
@@ -337,12 +347,99 @@ fn css_norm_sel(sel0: string) -> string {
                     char_at(sel, i) == 45)) {
                 i = i + 1;
             }
+            let pname: string = lower_str(
+                substr(sel, pst, i - pst));
+            if (len(pname) == 0) { return ""; }
+            // optional balanced (...) argument, raw
+            let parg: string = "";
+            let has_arg: int = 0;
             if (i < len(sel) && char_at(sel, i) == 40) {
-                while (i < len(sel) && char_at(sel, i) != 41) {
+                has_arg = 1;
+                let depth: int = 0;
+                let ast: int = i + 1;
+                let closed: int = 0;
+                while (i < len(sel) && closed == 0) {
+                    let pc: int = char_at(sel, i);
+                    if (pc == 40) { depth = depth + 1; }
+                    else { if (pc == 41) {
+                        depth = depth - 1;
+                        if (depth == 0) {
+                            parg = substr(sel, ast, i - ast);
+                            closed = 1;
+                        }
+                    } }
                     i = i + 1;
                 }
-                if (i < len(sel)) { i = i + 1; }
+                if (closed == 0) { return ""; }
             }
+            if (is_elem == 1) {
+                // pseudo-element: no generated content, strip
+            } else { if (pname == "first-child" ||
+                pname == "last-child" ||
+                pname == "only-child" ||
+                pname == "first-of-type" ||
+                pname == "last-of-type" ||
+                pname == "only-of-type" ||
+                pname == "root" || pname == "link") {
+                if (has_arg == 1) { return ""; }
+                out = out + ":" + pname;
+            } else { if (pname == "nth-child" ||
+                pname == "nth-last-child" ||
+                pname == "nth-of-type" ||
+                pname == "nth-last-of-type") {
+                if (has_arg == 0) { return ""; }
+                let narg: string = "";
+                let ai: int = 0;
+                while (ai < len(parg)) {
+                    let ac: int = char_at(parg, ai);
+                    if (is_space(ac) == 0) {
+                        narg = narg + chr(lower_c(ac));
+                    }
+                    ai = ai + 1;
+                }
+                if (css_nth_match(narg, 1) < 0) { return ""; }
+                out = out + ":" + pname + "(" + narg + ")";
+            } else { if (pname == "not") {
+                if (has_arg == 0) { return ""; }
+                // single compound only: no combinators at
+                // depth 0 (spaces, >, +, ~, comma lists)
+                let d2: int = 0;
+                let q2: int = 0;
+                let bi: int = 0;
+                let bad: int = 0;
+                while (bi < len(parg)) {
+                    let bc: int = char_at(parg, bi);
+                    if (q2 != 0) {
+                        if (bc == q2) { q2 = 0; }
+                    } else { if (bc == 34 || bc == 39) {
+                        q2 = bc;
+                    } else { if (bc == 40 || bc == 91) {
+                        d2 = d2 + 1;
+                    } else { if (bc == 41 || bc == 93) {
+                        d2 = d2 - 1;
+                    } else { if (d2 == 0 &&
+                        (is_space(bc) == 1 || bc == 62 ||
+                         bc == 43 || bc == 126 || bc == 44)) {
+                        bad = 1;
+                    } } } } }
+                    bi = bi + 1;
+                }
+                if (bad == 1) { return ""; }
+                let inner: string = css_norm_sel(parg);
+                if (len(inner) == 0) { return ""; }
+                if (find_sub(inner, " ", 0) >= 0) {
+                    return "";
+                }
+                out = out + ":not(" + inner + ")";
+            } else { if (pname == "empty" ||
+                pname == "has" || pname == "is" ||
+                pname == "where" || pname == "lang" ||
+                pname == "dir") {
+                return ""; // known, unsupported: skip rule
+            } else {
+                // dynamic (:hover :focus ...): no such state
+                // in PawBrowser, matches the base compound
+            } } } } }
         } else { if (c == 62) { // >
             out = trim(out) + " > ";
             i = i + 1;
@@ -365,7 +462,9 @@ fn css_norm_sel(sel0: string) -> string {
 
 fn css_specificity(sel: string) -> int {
     // Normalized selector: attr values are percent-encoded, so
-    // . # [ inside a value never appear literally.
+    // . # [ inside a value never appear literally. Pseudo
+    // class = 10; :not(...) adds only its argument (the tag
+    // after "(" counts via at_start, . # [ count as usual).
     let score: int = 0;
     let i: int = 0;
     let at_start: int = 1;
@@ -374,20 +473,27 @@ fn css_specificity(sel: string) -> int {
         if (c == 35) { score = score + 100; }
         if (c == 46) { score = score + 10; }
         if (c == 91) { score = score + 10; }
+        if (c == 58) {
+            if (substr(sel, i, 5) != ":not(") {
+                score = score + 10;
+            }
+        }
         if (at_start == 1 && c >= 97 && c <= 122) {
             score = score + 1;
         }
-        if (c == 32) { at_start = 1; } else { at_start = 0; }
+        if (c == 32 || c == 40) { at_start = 1; }
+        else { at_start = 0; }
         i = i + 1;
     }
     return score;
 }
 
-// Split a selector list on commas outside [] and quotes.
+// Split a selector list on commas outside [], () and quotes.
 fn split_sels(s: string) -> int {
     css_parts = [];
     let start: int = 0;
     let depth: int = 0;
+    let pdepth: int = 0;
     let quote: int = 0;
     let i: int = 0;
     while (i < len(s)) {
@@ -397,10 +503,14 @@ fn split_sels(s: string) -> int {
         } else { if (c == 34 || c == 39) { quote = c; }
         else { if (c == 91) { depth = depth + 1; }
         else { if (c == 93) { if (depth > 0) { depth = depth - 1; } }
-        else { if (c == 44 && depth == 0) {
+        else { if (c == 40) { pdepth = pdepth + 1; }
+        else { if (c == 41) {
+            if (pdepth > 0) { pdepth = pdepth - 1; }
+        }
+        else { if (c == 44 && depth == 0 && pdepth == 0) {
             push(css_parts, substr(s, start, i - start));
             start = i + 1;
-        } } } } }
+        } } } } } } }
         i = i + 1;
     }
     push(css_parts, substr(s, start, len(s) - start));
@@ -521,11 +631,200 @@ fn css_attr_match(el: string, name: string, op: string,
     return 0;
 }
 
-// Does compound (tag.class#id[attr=v], * ok) match one element?
+// Signed integer, whole string. Result in css_pi_val,
+// returns 1 ok / 0 invalid. "+" and "-" alone are invalid
+// here; nth parsing handles those before calling.
+let css_pi_val: int = 0;
+fn css_parse_int(s: string) -> int {
+    css_pi_val = 0;
+    if (len(s) == 0) { return 0; }
+    let i: int = 0;
+    let sign: int = 1;
+    if (char_at(s, 0) == 43) { i = 1; }
+    else { if (char_at(s, 0) == 45) { sign = -1; i = 1; } }
+    if (i >= len(s)) { return 0; }
+    let n: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (c < 48 || c > 57) { return 0; }
+        n = n * 10 + (c - 48);
+        i = i + 1;
+    }
+    css_pi_val = sign * n;
+    return 1;
+}
+
+// :nth-*(an+b) test: arg normalized lower, no spaces.
+// 1 match, 0 no match, -1 invalid argument.
+fn css_nth_match(arg: string, pos: int) -> int {
+    if (arg == "odd") { return css_nth_match("2n+1", pos); }
+    if (arg == "even") { return css_nth_match("2n", pos); }
+    let ni: int = find_sub(arg, "n", 0);
+    if (ni < 0) {
+        if (css_parse_int(arg) == 0) { return -1; }
+        if (pos == css_pi_val) { return 1; }
+        return 0;
+    }
+    let apart: string = substr(arg, 0, ni);
+    let a: int = 1;
+    if (apart == "" || apart == "+") { a = 1; }
+    else { if (apart == "-") { a = -1; }
+    else {
+        if (css_parse_int(apart) == 0) { return -1; }
+        a = css_pi_val;
+    } }
+    let bpart: string = substr(arg, ni + 1, len(arg) - ni - 1);
+    let b: int = 0;
+    if (len(bpart) > 0) {
+        if (css_parse_int(bpart) == 0) { return -1; }
+        b = css_pi_val;
+    }
+    let diff: int = pos - b;
+    if (a == 0) {
+        if (diff == 0) { return 1; }
+        return 0;
+    }
+    if (diff % a != 0) { return 0; }
+    if (diff / a < 0) { return 0; }
+    return 1;
+}
+
+// Element id from the ~id chain marker, -1 if absent.
+fn css_eid_of(el: string) -> int {
+    let at: int = -1;
+    let i: int = 0;
+    while (i < len(el)) {
+        if (char_at(el, i) == 126) { at = i; }
+        i = i + 1;
+    }
+    if (at < 0) { return -1; }
+    if (css_parse_int(substr(el, at + 1, len(el) - at - 1)) == 0) {
+        return -1;
+    }
+    return css_pi_val;
+}
+
+// Sibling stats for eid into globals (1-based positions).
+let css_sib_pos: int = 0;
+let css_sib_total: int = 0;
+let css_type_pos: int = 0;
+let css_type_total: int = 0;
+fn css_sib_stats(eid: int) -> void {
+    css_sib_pos = 0;
+    css_sib_total = 0;
+    css_type_pos = 0;
+    css_type_total = 0;
+    if (eid < 0 || eid >= len(elem_parent)) { return; }
+    let parent: int = elem_parent[eid];
+    let tag: string = elem_tag[eid];
+    let i: int = 0;
+    while (i < len(elem_parent)) {
+        if (elem_parent[i] == parent) {
+            css_sib_total = css_sib_total + 1;
+            if (i <= eid) {
+                css_sib_pos = css_sib_pos + 1;
+            }
+            if (elem_tag[i] == tag) {
+                css_type_total = css_type_total + 1;
+                if (i <= eid) {
+                    css_type_pos = css_type_pos + 1;
+                }
+            }
+        }
+        i = i + 1;
+    }
+}
+
+// One structural pseudo class against chain element el.
+// arg is "" for the no-argument forms, normalized nth text
+// or a normalized compound for :not(...).
+fn css_pseudo_match(name: string, arg: string,
+                    el: string) -> int {
+    if (name == "not") {
+        if (css_compound_match(arg, el) == 1) { return 0; }
+        return 1;
+    }
+    if (name == "link") {
+        let cut: int = len(el);
+        let marks: string = ".#[~";
+        let mi: int = 0;
+        while (mi < len(marks)) {
+            let at: int = find_sub(el, chr(char_at(marks, mi)), 0);
+            if (at >= 0 && at < cut) { cut = at; }
+            mi = mi + 1;
+        }
+        let tag: string = substr(el, 0, cut);
+        if (tag != "a" && tag != "area" && tag != "link") {
+            return 0;
+        }
+        return css_attr_match(el, "href", "", "", 0);
+    }
+    let eid: int = css_eid_of(el);
+    if (eid < 0 || eid >= len(elem_parent)) { return 0; }
+    if (name == "root") {
+        if (elem_parent[eid] < 0) { return 1; }
+        return 0;
+    }
+    css_sib_stats(eid);
+    if (name == "first-child") {
+        if (css_sib_pos == 1) { return 1; }
+        return 0;
+    }
+    if (name == "last-child") {
+        if (css_sib_pos == css_sib_total) { return 1; }
+        return 0;
+    }
+    if (name == "only-child") {
+        if (css_sib_total == 1) { return 1; }
+        return 0;
+    }
+    if (name == "nth-child") {
+        if (css_nth_match(arg, css_sib_pos) == 1) { return 1; }
+        return 0;
+    }
+    if (name == "nth-last-child") {
+        if (css_nth_match(arg,
+            css_sib_total - css_sib_pos + 1) == 1) {
+            return 1;
+        }
+        return 0;
+    }
+    if (name == "first-of-type") {
+        if (css_type_pos == 1) { return 1; }
+        return 0;
+    }
+    if (name == "last-of-type") {
+        if (css_type_pos == css_type_total) { return 1; }
+        return 0;
+    }
+    if (name == "only-of-type") {
+        if (css_type_total == 1) { return 1; }
+        return 0;
+    }
+    if (name == "nth-of-type") {
+        if (css_nth_match(arg, css_type_pos) == 1) { return 1; }
+        return 0;
+    }
+    if (name == "nth-last-of-type") {
+        if (css_nth_match(arg,
+            css_type_total - css_type_pos + 1) == 1) {
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+// Does compound (tag.class#id[attr=v]:pseudo, * ok) match
+// one element?
 fn css_compound_match(comp: string, el: string) -> int {
     if (len(comp) == 0 || len(el) == 0) { return 0; }
-    // tag/class/id live before the first [attr]
+    // tag/class/id live before the first [attr] or ~id marker
     let head_end: int = find_sub(el, "[", 0);
+    let tilde: int = find_sub(el, "~", 0);
+    if (head_end < 0 || (tilde >= 0 && tilde < head_end)) {
+        head_end = tilde;
+    }
     if (head_end < 0) { head_end = len(el); }
     let head: string = substr(el, 0, head_end);
     let cut: int = len(head);
@@ -596,13 +895,47 @@ fn css_compound_match(comp: string, el: string) -> int {
                 }
             }
             i = close + 1;
+        } else { if (mark == 58) { // :pseudo[(arg)]
+            i = i + 1;
+            let pst: int = i;
+            while (i < len(comp) &&
+                   ((char_at(comp, i) >= 97 &&
+                     char_at(comp, i) <= 122) ||
+                    char_at(comp, i) == 45)) {
+                i = i + 1;
+            }
+            let pname: string = substr(comp, pst, i - pst);
+            if (len(pname) == 0) { return 0; }
+            let parg: string = "";
+            if (i < len(comp) && char_at(comp, i) == 40) {
+                let depth: int = 0;
+                let ast: int = i + 1;
+                let closed: int = 0;
+                while (i < len(comp) && closed == 0) {
+                    let pc: int = char_at(comp, i);
+                    if (pc == 40) { depth = depth + 1; }
+                    else { if (pc == 41) {
+                        depth = depth - 1;
+                        if (depth == 0) {
+                            parg = substr(comp, ast, i - ast);
+                            closed = 1;
+                        }
+                    } }
+                    i = i + 1;
+                }
+                if (closed == 0) { return 0; }
+            }
+            if (css_pseudo_match(pname, parg, el) == 0) {
+                return 0;
+            }
         } else {
             if (mark != 46 && mark != 35) { return 0; }
             i = i + 1;
             let st2: int = i;
             while (i < len(comp) && char_at(comp, i) != 46 &&
                    char_at(comp, i) != 35 &&
-                   char_at(comp, i) != 91) {
+                   char_at(comp, i) != 91 &&
+                   char_at(comp, i) != 58) {
                 i = i + 1;
             }
             let name2: string = substr(comp, st2, i - st2);
@@ -621,7 +954,7 @@ fn css_compound_match(comp: string, el: string) -> int {
                 }
             }
             if (found == 0) { return 0; }
-        }
+        } }
     }
     return 1;
 }
