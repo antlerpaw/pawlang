@@ -11,6 +11,8 @@ a { color: orange; }
 div p { color: #005577; }
 div > p { font-weight: bold; }
 p.hot.big { background-color: #d9f99d; }
+p[data-kind="attr"] { color: #7c2d12; background-color: #ffedd5; }
+a[href$=".html"] { font-weight: bold; }
 </style></head>
 <body>
 <h1>Same-origin demo</h1>
@@ -23,6 +25,7 @@ PawLang CSS subset (tag, class and id selectors).</p>
 <p style="color:#008800">Inline style color works too.</p>
 <div><p>Descendant + child CSS: div p, div &gt; p.</p></div>
 <p class="hot big">Compound p.hot.big, multi-class.</p>
+<p data-kind="attr">Attribute selector p[data-kind="attr"].</p>
 <script>
 function fib(n) {
   if (n < 2) { return n; }

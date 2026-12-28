@@ -360,3 +360,59 @@ check2("JS objects JSON keys for-in arrow template", () => {
   assert.equal(cstr(ex.browser_js_error()), "");
 });
 console.log("browser zerg tests done, extra total: " + extra);
+check2("CSS attribute selectors all ops flag specificity", () => {
+  loadHtml(`<html><head><title>cssattr</title><style>
+    [title] { color: #101010; }
+    p[data-kind="Paw"] { color: #202020; }
+    p[data-kind="paw" i] { background-color: #303030; }
+    [data-tags~="big"] { color: #404040; }
+    [lang|="pl"] { color: #505050; }
+    a[href^="https://"] { color: #606060; }
+    a[href$=".pdf"] { color: #707070; }
+    [data-note*="mid dle"] { color: #808080; }
+    [hidden] { display: none; }
+    p.hot[data-kind] { font-weight: bold; }
+    div [data-kind] { text-align: right; }
+    .spec { color: #909090; }
+    [data-spec] { color: #a0a0a0; }
+    p[data-empty^=""] { color: #b0b0b0; }
+    img[alt="a paw"] { color: #c0c0c0; }
+    [data-x!="y"] { color: #d0d0d0; }
+    </style></head><body>
+    <p title="hi">presence</p>
+    <p data-kind="Paw">exact</p>
+    <p data-tags="small big soft">wordlist</p>
+    <p lang="pl-PL">dashlang</p>
+    <p data-note="a mid dle z">substring</p>
+    <p hidden>boolhidden</p>
+    <div><p class="hot" data-kind="x">compoundattr</p></div>
+    <p class="spec" data-spec="1">specattr</p>
+    <p data-empty="v">emptyop</p>
+    <p><a href="https://example.com/f.pdf">pdflink</a></p>
+    <img alt="a paw">
+    <p data-x="z">badop</p>
+    </body></html>`);
+  const rows = [];
+  for (let i = 0; i < ex.browser_node_count(); i++)
+    rows.push([cstr(ex.browser_node_text(i)), i]);
+  const at = (t) => rows.find(([x]) => x === t)[1];
+  assert.equal(ex.browser_node_color(at("presence")), 0x101010);
+  assert.equal(ex.browser_node_color(at("exact")), 0x202020);
+  assert.equal(ex.browser_node_bg(at("exact")), 0x303030);
+  assert.equal(ex.browser_node_color(at("wordlist")), 0x404040);
+  assert.equal(ex.browser_node_color(at("dashlang")), 0x505050);
+  assert.equal(ex.browser_node_color(at("substring")), 0x808080);
+  assert.equal(ex.browser_node_hidden(at("boolhidden")), 1);
+  assert.equal(ex.browser_node_bold(at("compoundattr")), 1);
+  assert.equal(ex.browser_node_align(at("compoundattr")), 2);
+  // attr and class both specificity 10: later rule wins
+  assert.equal(ex.browser_node_color(at("specattr")), 0xa0a0a0);
+  // empty ^= value never matches (CSS spec)
+  assert.equal(ex.browser_node_color(at("emptyop")), -1);
+  // href^= and href$= both match, later wins
+  assert.equal(ex.browser_node_color(at("pdflink")), 0x707070);
+  assert.equal(ex.browser_node_color(at("[img: a paw]")), 0xc0c0c0);
+  // unsupported != operator: rule skipped, never faked
+  assert.equal(ex.browser_node_color(at("badop")), -1);
+});
+console.log("browser attr tests done, extra total: " + extra);

@@ -23,12 +23,14 @@ Everything that makes it a browser, in PawLang:
   with the hand-drawn 3x5 glyphs from `wasm/stdlib.paw`
 - CSS subset (`css.paw`): tag/class/id/universal and compound
   `tag.class#id` selectors, descendant and child (`>`)
-  combinators, comma lists, real specificity (id 100, class
-  10, tag 1) then source order, pseudo classes stripped,
-  multi-class elements, `color`, `background(-color)`,
+  combinators, comma lists, attribute selectors
+  `[a] [a=v] [a~=v] [a|=v] [a^=v] [a$=v] [a*=v]` with
+  optional `i`/`s` flag, real specificity (id 100,
+  class/attr 10, tag 1) then source order, pseudo classes
+  stripped, multi-class elements, `color`, `background(-color)`,
   `font-size`, `text-align`, `font-weight`, `display: none`,
-  inline styles, body background. Attribute/sibling
-  selectors are skipped, never faked
+  inline styles, body background. Sibling selectors
+  are skipped, never faked
 - JavaScript engine (`js.paw`): lexer, recursive-descent
   parser and tree-walking interpreter in PawLang - functions
   and recursion, arrow functions, template literals `${}`,
@@ -53,7 +55,7 @@ Everything that makes it a browser, in PawLang:
   cross-origin pages without CORS headers cannot be read from
   a web page - that is the host browser's rule, shown honestly.
 - JS has no floats/DOM API/closures over locals yet, CSS
-  has no attribute/sibling selectors or box layout yet,
+  has no sibling selectors or box layout yet,
   ASCII font only (UTF-8
   shows `?`), pages capped at 12 KB input, heap is a bump
   allocator (long sessions leak by design). Native PawOS
@@ -72,6 +74,6 @@ uklad, linki i pasek adresu w PawLang na wasm; host tylko
 pobiera bajty i rysuje piksele. CORS blokuje obce strony bez
 naglowkow, demo z tego samego origin dziala zawsze.
 
-SZ: c!PawBrowser PL CSS desc/child/compound/spec JS arr/obj/arrow/tmpl;CORS ER;demo OK
+SZ: c!PawBrowser PL CSS desc/child/compound/attr/spec JS arr/obj/arrow/tmpl;CORS ER;demo OK
 
 Google goal: type `google.com` or `google.com/search?q=pawverse`. Host tries direct fetch, then own PawSnap Hub proxy (`localStorage.paw_hub`, see PROXY.md), then PawLang renders PawSearch fallback (google-like, own index, honest label). `paw://search?q=...` renders it immediately.

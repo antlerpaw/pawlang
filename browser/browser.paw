@@ -58,6 +58,8 @@ let stack_tag: string[];
 let stack_cls: string[];
 let stack_id: string[];
 let stack_inline: string[];
+let stack_eid: int[];      // element registry id per stack level
+let elem_chain: string[];  // id -> "tag.cls#id[attr=enc];..." chain
 
 // ---------- layout lines ----------
 let line_text: string[];
@@ -134,36 +136,58 @@ fn lower_str(s: string) -> string {
 }
 
 // ---------- DOM building ----------
+// Chain string is built once per element (push_element) and
+// shared by reference: the bump heap leaks, so rebuilding it
+// per text node would burn heap on every page load.
 fn current_chain() -> string {
-    let out: string = "";
-    let i: int = 0;
-    while (i < len(stack_tag)) {
-        if (i > 0) { out = out + ";"; }
-        out = out + stack_tag[i];
-        if (len(stack_cls[i]) > 0) {
-            // class="a b" -> .a.b for compound matching
-            let cls: string = trim(stack_cls[i]);
-            let ci: int = 0;
-            let dotted: string = "";
-            while (ci < len(cls)) {
-                if (is_space(char_at(cls, ci)) == 1) {
-                    if (len(dotted) > 0 &&
-                        char_at(dotted, len(dotted) - 1) != 46) {
-                        dotted = dotted + ".";
-                    }
-                } else {
-                    dotted = dotted + chr(char_at(cls, ci));
+    if (len(stack_eid) == 0) { return ""; }
+    return elem_chain[stack_eid[len(stack_eid) - 1]];
+}
+
+// Push one element: registry chain = parent chain + segment
+// (tag, .classes, #id, [attr=enc]... for css.paw matching).
+fn push_element(name: string, raw: string) -> void {
+    let seg: string = name;
+    let cls0: string = attr_value(raw, "class");
+    if (len(cls0) > 0) {
+        let cls: string = trim(cls0);
+        let ci: int = 0;
+        let dotted: string = "";
+        while (ci < len(cls)) {
+            if (is_space(char_at(cls, ci)) == 1) {
+                if (len(dotted) > 0 &&
+                    char_at(dotted, len(dotted) - 1) != 46) {
+                    dotted = dotted + ".";
                 }
-                ci = ci + 1;
+            } else {
+                dotted = dotted + chr(char_at(cls, ci));
             }
-            if (len(dotted) > 0) { out = out + "." + dotted; }
+            ci = ci + 1;
         }
-        if (len(stack_id[i]) > 0) {
-            out = out + "#" + stack_id[i];
-        }
-        i = i + 1;
+        if (len(dotted) > 0) { seg = seg + "." + dotted; }
     }
-    return out;
+    let id0: string = attr_value(raw, "id");
+    if (len(id0) > 0) { seg = seg + "#" + id0; }
+    seg = seg + parse_attrs(raw);
+    let chain: string = seg;
+    if (len(stack_eid) > 0) {
+        chain = elem_chain[stack_eid[len(stack_eid) - 1]] +
+                ";" + seg;
+    }
+    push(elem_chain, chain);
+    push(stack_tag, name);
+    push(stack_cls, cls0);
+    push(stack_id, id0);
+    push(stack_inline, attr_value(raw, "style"));
+    push(stack_eid, len(elem_chain) - 1);
+}
+
+fn pop_element() -> void {
+    let a: string = pop(stack_tag);
+    let b: string = pop(stack_cls);
+    let c: string = pop(stack_id);
+    let d: string = pop(stack_inline);
+    let e: int = pop(stack_eid);
 }
 
 fn current_inline() -> string {
@@ -296,6 +320,131 @@ fn attr_value(raw: string, name: string) -> string {
     return substr(raw, start2, i - start2);
 }
 
+// Percent-encode everything but [A-Za-z0-9_-] so an attribute
+// value can ride inside a CSS chain element / selector safely.
+// Built in fixed scratch 42368..43007 (free between the DolDoc
+// grid and the text buffer): char-by-char concat would leak
+// O(n^2) bump heap per attribute on every page load.
+fn attr_enc(s: string) -> string {
+    let hex: string = "0123456789ABCDEF";
+    let out_len: int = 0;
+    let i: int = 0;
+    let slow: string = "";
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        let safe: int = 0;
+        if ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) ||
+            (c >= 48 && c <= 57) || c == 45 || c == 95) {
+            safe = 1;
+        }
+        if (out_len < 630) {
+            if (safe == 1) {
+                poke8(42368 + out_len, c);
+                out_len = out_len + 1;
+            } else {
+                poke8(42368 + out_len, 37);
+                poke8(42368 + out_len + 1,
+                      char_at(hex, c / 16));
+                poke8(42368 + out_len + 2,
+                      char_at(hex, c % 16));
+                out_len = out_len + 3;
+            }
+        } else {
+            if (len(slow) == 0) {
+                slow = str_from_buf(42368, out_len);
+            }
+            if (safe == 1) { slow = slow + chr(c); }
+            else {
+                slow = slow + "%" + chr(char_at(hex, c / 16)) +
+                       chr(char_at(hex, c % 16));
+            }
+        }
+        i = i + 1;
+    }
+    if (len(slow) > 0) { return slow; }
+    return str_from_buf(42368, out_len);
+}
+
+fn attr_name_char(c: int) -> int {
+    if ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) ||
+        (c >= 48 && c <= 57) || c == 45 || c == 95 ||
+        c == 58) {
+        return 1;
+    }
+    return 0;
+}
+
+// All attributes of a tag as [name=enc][boolean] (name lowered,
+// value case kept), for CSS attribute selectors in css.paw.
+fn parse_attrs(raw: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    if (i < len(raw) && char_at(raw, i) == 47) { i = i + 1; }
+    while (i < len(raw) &&
+           attr_name_char(char_at(raw, i)) == 1) {
+        i = i + 1; // skip tag name
+    }
+    while (i < len(raw)) {
+        while (i < len(raw) &&
+               (is_space(char_at(raw, i)) == 1 ||
+                char_at(raw, i) == 47)) {
+            i = i + 1;
+        }
+        if (i >= len(raw)) { return out; }
+        if (attr_name_char(char_at(raw, i)) == 0) {
+            i = i + 1;
+        } else {
+            let st: int = i;
+            while (i < len(raw) &&
+                   attr_name_char(char_at(raw, i)) == 1) {
+                i = i + 1;
+            }
+            let name: string = lower_str(substr(raw, st, i - st));
+            while (i < len(raw) &&
+                   is_space(char_at(raw, i)) == 1) {
+                i = i + 1;
+            }
+            if (i < len(raw) && char_at(raw, i) == 61) {
+                i = i + 1;
+                while (i < len(raw) &&
+                       is_space(char_at(raw, i)) == 1) {
+                    i = i + 1;
+                }
+                let val: string = "";
+                if (i < len(raw) &&
+                    (char_at(raw, i) == 34 ||
+                     char_at(raw, i) == 39)) {
+                    let q: int = char_at(raw, i);
+                    i = i + 1;
+                    let vs: int = i;
+                    while (i < len(raw) && char_at(raw, i) != q) {
+                        i = i + 1;
+                    }
+                    val = substr(raw, vs, i - vs);
+                    if (i < len(raw)) { i = i + 1; }
+                } else {
+                    let vs2: int = i;
+                    while (i < len(raw) &&
+                           is_space(char_at(raw, i)) == 0 &&
+                           char_at(raw, i) != 62) {
+                        i = i + 1;
+                    }
+                    val = substr(raw, vs2, i - vs2);
+                    if (len(val) > 0 &&
+                        char_at(val, len(val) - 1) == 47 &&
+                        i >= len(raw)) {
+                        val = substr(val, 0, len(val) - 1);
+                    }
+                }
+                out = out + "[" + name + "=" + attr_enc(val) + "]";
+            } else {
+                out = out + "[" + name + "]";
+            }
+        }
+    }
+    return out;
+}
+
 fn tag_name(raw: string) -> string {
     let low: string = lower_str(raw);
     let i: int = 0;
@@ -356,10 +505,7 @@ fn handle_tag(raw: string) -> void {
         }
         if (found >= 0) {
             while (len(stack_tag) > found) {
-                let a: string = pop(stack_tag);
-                let b: string = pop(stack_cls);
-                let c: string = pop(stack_id);
-                let d: string = pop(stack_inline);
+                pop_element();
             }
         }
     } else {
@@ -370,10 +516,7 @@ fn handle_tag(raw: string) -> void {
         if (self_close == 0 && name != "br" && name != "hr" &&
             name != "img" && name != "meta" && name != "link" &&
             name != "input" && len(name) > 0) {
-            push(stack_tag, name);
-            push(stack_cls, attr_value(raw, "class"));
-            push(stack_id, attr_value(raw, "id"));
-            push(stack_inline, attr_value(raw, "style"));
+            push_element(name, raw);
         }
     }
     if (name == "title") {
@@ -400,16 +543,20 @@ fn handle_tag(raw: string) -> void {
         return;
     }
     if (name == "br") { flush_text(); return; }
-    if (name == "hr") {
+    if (name == "hr" && closing == 0) {
         flush_text();
+        push_element(name, raw);
         dom_push(8, "", "");
+        pop_element();
         return;
     }
     if (name == "img" && closing == 0) {
         flush_text();
+        push_element(name, raw);
         let alt: string = attr_value(raw, "alt");
         if (len(alt) > 0) { dom_push(7, "[img: " + alt + "]", ""); }
         else { dom_push(7, "[img]", ""); }
+        pop_element();
         return;
     }
     if (is_block(name) == 1) { flush_text(); return; }
@@ -448,6 +595,8 @@ fn parse_html(ptr: int, n: int) -> void {
     stack_cls = [];
     stack_id = [];
     stack_inline = [];
+    stack_eid = [];
+    elem_chain = [];
     css_reset();
     js_page_src = "";
     page_bg = 16775918;
@@ -1219,6 +1368,8 @@ fn main() -> int {
     stack_cls = [];
     stack_id = [];
     stack_inline = [];
+    stack_eid = [];
+    elem_chain = [];
     css_reset();
     js_reset_all();
     line_text = [];

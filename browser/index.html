@@ -18,14 +18,14 @@
 <body>
 <h1>PawBrowser</h1>
 <p>EN: a browser written in PawLang (parser, DOM, layout, links,
-address bar, CSS combinators, JS arrays/objects/arrow/template)
+address bar, CSS combinators/attribute selectors, JS arrays/objects/arrow/template)
 compiled to
 WebAssembly. This page is thin host glue: fetch bytes, blit
 pixels, forward keys/taps. Same-origin demo always works;
 google.com: direct, then own hub proxy (localStorage paw_hub),
 then PawSearch fallback page in PawLang. No public proxy.<br>
 PL: przegladarka napisana w PawLang; ta strona to tylko cienki
-host. SZ: c!PawBrowser PL CSS desc/child JS arr/obj;CORS ER;demo OK</p>
+host. SZ: c!PawBrowser PL CSS desc/child/attr JS arr/obj;CORS ER;demo OK</p>
 <canvas id="screen" width="640" height="480"></canvas>
 <p>Tap address bar, type, Enter. Tap links. Wheel / arrows /
 swipe scroll. <a href="../">PawLang</a></p>

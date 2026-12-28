@@ -3,10 +3,12 @@
 // Supported, honestly a subset:
 //   selectors: tag, .class, #id, * , compound tag.class#id,
 //   descendant and child (>) combinators, comma lists,
-//   pseudo classes stripped (:hover matches base), real
-//   specificity (id=100 class=10 tag=1), source order inside
-//   equal specificity, inline style last. Attribute and
-//   sibling (+ ~) selectors are skipped, never faked.
+//   attribute selectors [a] [a=v] [a~=v] [a|=v] [a^=v]
+//   [a$=v] [a*=v] with optional i/s flag, pseudo classes
+//   stripped (:hover matches base), real specificity
+//   (id=100 class/attr=10 tag=1), source order inside
+//   equal specificity, inline style last. Sibling (+ ~)
+//   selectors are skipped, never faked.
 //   A rule matching an ancestor inherits to the text node.
 //   properties: color, background / background-color,
 //   font-size (px -> glyph scale 1..4), text-align
@@ -22,8 +24,9 @@
 let css_src: string = "";
 let css_sel_kind: int[];   // specificity score
 let css_sel: string[];
-let css_prop: string[];
-let css_val: string[];
+let css_prop: string[];   // normalized lower/trim at parse
+let css_val: string[];    // normalized lower/trim at parse
+let css_rule_tok: string[][]; // selector tokens, split once
 
 fn css_reset() -> void {
     css_src = "";
@@ -31,6 +34,7 @@ fn css_reset() -> void {
     css_sel = [];
     css_prop = [];
     css_val = [];
+    css_rule_tok = [];
 }
 
 fn css_rule_count() -> int { return len(css_sel); }
@@ -125,10 +129,11 @@ fn css_scale_for_px(px: int) -> int {
     return 4;
 }
 
-// Apply one declaration to node idx.
-fn css_apply_decl(idx: int, prop: string, val: string) -> void {
-    let p: string = lower_str(trim(prop));
-    let v: string = lower_str(trim(val));
+// Apply one declaration to node idx. p/v already lower/trim
+// (css_parse normalizes rules once; inline styles go through
+// css_apply_decl). Re-normalizing per node per rule would leak
+// bump heap on every page load.
+fn css_apply_decl_norm(idx: int, p: string, v: string) -> void {
     if (p == "color") {
         let c: int = css_color(v);
         if (c != -2) { dom_color[idx] = c; }
@@ -168,6 +173,11 @@ fn css_apply_decl(idx: int, prop: string, val: string) -> void {
     // unsupported property: ignored on purpose
 }
 
+fn css_apply_decl(idx: int, prop: string, val: string) -> void {
+    css_apply_decl_norm(idx, lower_str(trim(prop)),
+                        lower_str(trim(val)));
+}
+
 fn css_apply_decls(idx: int, decls: string) -> void {
     let n: int = split_into(decls, 59); // ;
     let i: int = 0;
@@ -182,23 +192,139 @@ fn css_apply_decls(idx: int, decls: string) -> void {
     }
 }
 
+// Decode attr_enc percent-encoding (browser.paw), built in
+// the same fixed scratch so matching leaks one alloc, not O(n^2).
+fn css_dec(s: string) -> string {
+    if (find_sub(s, "%", 0) < 0) { return s; }
+    let out_len: int = 0;
+    let i: int = 0;
+    let slow: string = "";
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        let adv: int = 1;
+        if (c == 37 && i + 2 < len(s)) {
+            let hi: int = hex_val(char_at(s, i + 1));
+            let lo: int = hex_val(char_at(s, i + 2));
+            if (hi >= 0 && lo >= 0) {
+                c = hi * 16 + lo;
+                adv = 3;
+            }
+        }
+        if (out_len < 630) {
+            poke8(42368 + out_len, c);
+            out_len = out_len + 1;
+        } else {
+            if (len(slow) == 0) {
+                slow = str_from_buf(42368, out_len);
+            }
+            slow = slow + chr(c);
+        }
+        i = i + adv;
+    }
+    if (len(slow) > 0) { return slow; }
+    return str_from_buf(42368, out_len);
+}
+
+// Normalize one [attr...] at sel[i]=='['; normalized form is
+// [name], [name<op>enc] or [name<op>enc!i] (enc = attr_enc, so
+// no spaces/dots/brackets inside). Result in css_attr_norm,
+// chars consumed returned, 0 = unsupported selector.
+let css_attr_norm: string = "";
+fn css_norm_attr(sel: string, i0: int) -> int {
+    css_attr_norm = "";
+    let i: int = i0 + 1;
+    while (i < len(sel) && is_space(char_at(sel, i)) == 1) {
+        i = i + 1;
+    }
+    let st: int = i;
+    while (i < len(sel) && attr_name_char(char_at(sel, i)) == 1) {
+        i = i + 1;
+    }
+    if (i == st) { return 0; }
+    let name: string = lower_str(substr(sel, st, i - st));
+    while (i < len(sel) && is_space(char_at(sel, i)) == 1) {
+        i = i + 1;
+    }
+    if (i < len(sel) && char_at(sel, i) == 93) {
+        css_attr_norm = "[" + name + "]";
+        return i - i0 + 1;
+    }
+    let op: string = "";
+    if (i < len(sel) && char_at(sel, i) == 61) {
+        op = "=";
+        i = i + 1;
+    } else {
+        if (i + 1 < len(sel) && char_at(sel, i + 1) == 61 &&
+            (char_at(sel, i) == 126 || char_at(sel, i) == 124 ||
+             char_at(sel, i) == 94 || char_at(sel, i) == 36 ||
+             char_at(sel, i) == 42)) {
+            op = chr(char_at(sel, i)) + "=";
+            i = i + 2;
+        } else { return 0; }
+    }
+    while (i < len(sel) && is_space(char_at(sel, i)) == 1) {
+        i = i + 1;
+    }
+    let val: string = "";
+    if (i < len(sel) &&
+        (char_at(sel, i) == 34 || char_at(sel, i) == 39)) {
+        let q: int = char_at(sel, i);
+        i = i + 1;
+        let vs: int = i;
+        while (i < len(sel) && char_at(sel, i) != q) {
+            i = i + 1;
+        }
+        if (i >= len(sel)) { return 0; }
+        val = substr(sel, vs, i - vs);
+        i = i + 1;
+    } else {
+        let vs2: int = i;
+        while (i < len(sel) && is_space(char_at(sel, i)) == 0 &&
+               char_at(sel, i) != 93) {
+            i = i + 1;
+        }
+        if (i == vs2) { return 0; }
+        val = substr(sel, vs2, i - vs2);
+    }
+    while (i < len(sel) && is_space(char_at(sel, i)) == 1) {
+        i = i + 1;
+    }
+    let flag: string = "";
+    if (i < len(sel) && char_at(sel, i) != 93) {
+        let fc: int = lower_c(char_at(sel, i));
+        if (fc == 105) { flag = "!i"; }
+        else { if (fc == 115) { flag = "!s"; }
+        else { return 0; } }
+        i = i + 1;
+        while (i < len(sel) && is_space(char_at(sel, i)) == 1) {
+            i = i + 1;
+        }
+    }
+    if (i >= len(sel) || char_at(sel, i) != 93) { return 0; }
+    css_attr_norm = "[" + name + op + attr_enc(val) + flag + "]";
+    return i - i0 + 1;
+}
+
 // Normalize selector: collapse space, space around >, strip
-// pseudo classes. Returns "" for unsupported selectors.
+// pseudo classes, normalize [attr] parts. "" = unsupported.
 fn css_norm_sel(sel0: string) -> string {
     let sel: string = trim(sel0);
     let gt: int = find_sub(sel, "}", 0);
     if (gt >= 0) {
         sel = trim(substr(sel, gt + 1, len(sel) - gt - 1));
     }
-    if (find_sub(sel, "[", 0) >= 0) { return ""; }
-    if (find_sub(sel, "+", 0) >= 0) { return ""; }
-    if (find_sub(sel, "~", 0) >= 0) { return ""; }
-    if (find_sub(sel, "@", 0) >= 0) { return ""; }
     let out: string = "";
     let i: int = 0;
     while (i < len(sel)) {
         let c: int = char_at(sel, i);
-        if (c == 58) { // :pseudo, strip name and optional (...)
+        if (c == 91) { // [
+            let used: int = css_norm_attr(sel, i);
+            if (used == 0) { return ""; }
+            out = out + css_attr_norm;
+            i = i + used;
+        } else { if (c == 43 || c == 126 || c == 64) {
+            return ""; // sibling combinators / at-rules: skip
+        } else { if (c == 58) { // :pseudo, strip name and (...)
             i = i + 1;
             if (i < len(sel) && char_at(sel, i) == 58) {
                 i = i + 1;
@@ -232,12 +358,14 @@ fn css_norm_sel(sel0: string) -> string {
         } else {
             out = out + chr(lower_c(c));
             i = i + 1;
-        } } }
+        } } } } }
     }
     return trim(out);
 }
 
 fn css_specificity(sel: string) -> int {
+    // Normalized selector: attr values are percent-encoded, so
+    // . # [ inside a value never appear literally.
     let score: int = 0;
     let i: int = 0;
     let at_start: int = 1;
@@ -245,6 +373,7 @@ fn css_specificity(sel: string) -> int {
         let c: int = char_at(sel, i);
         if (c == 35) { score = score + 100; }
         if (c == 46) { score = score + 10; }
+        if (c == 91) { score = score + 10; }
         if (at_start == 1 && c >= 97 && c <= 122) {
             score = score + 1;
         }
@@ -252,6 +381,30 @@ fn css_specificity(sel: string) -> int {
         i = i + 1;
     }
     return score;
+}
+
+// Split a selector list on commas outside [] and quotes.
+fn split_sels(s: string) -> int {
+    css_parts = [];
+    let start: int = 0;
+    let depth: int = 0;
+    let quote: int = 0;
+    let i: int = 0;
+    while (i < len(s)) {
+        let c: int = char_at(s, i);
+        if (quote != 0) {
+            if (c == quote) { quote = 0; }
+        } else { if (c == 34 || c == 39) { quote = c; }
+        else { if (c == 91) { depth = depth + 1; }
+        else { if (c == 93) { if (depth > 0) { depth = depth - 1; } }
+        else { if (c == 44 && depth == 0) {
+            push(css_parts, substr(s, start, i - start));
+            start = i + 1;
+        } } } } }
+        i = i + 1;
+    }
+    push(css_parts, substr(s, start, len(s) - start));
+    return len(css_parts);
 }
 
 // Parse css_src (<style> contents) into the rule arrays.
@@ -267,14 +420,16 @@ fn css_parse() -> void {
             let sels: string = substr(s, i, open - i);
             let decls: string = substr(s, open + 1,
                                         close - open - 1);
-            let n: int = split_into(sels, 44); // ,
+            let n: int = split_sels(sels);
             let parts_copy: string[] = css_parts;
+            let m: int = split_into(decls, 59);
+            let decls_copy: string[] = css_parts;
             let j: int = 0;
             while (j < n) {
                 let sel: string = css_norm_sel(parts_copy[j]);
                 if (len(sel) > 0) {
-                    let m: int = split_into(decls, 59);
-                    let decls_copy: string[] = css_parts;
+                    let ntok: int = split_into(sel, 32);
+                    let toks: string[] = css_parts;
                     let d: int = 0;
                     while (d < m) {
                         let one: string = decls_copy[d];
@@ -283,11 +438,12 @@ fn css_parse() -> void {
                             push(css_sel_kind,
                                  css_specificity(sel));
                             push(css_sel, sel);
-                            push(css_prop,
-                                 substr(one, 0, cpos));
-                            push(css_val,
+                            push(css_prop, lower_str(trim(
+                                 substr(one, 0, cpos))));
+                            push(css_val, lower_str(trim(
                                  substr(one, cpos + 1,
-                                        len(one) - cpos - 1));
+                                        len(one) - cpos - 1))));
+                            push(css_rule_tok, toks);
                         }
                         d = d + 1;
                     }
@@ -299,18 +455,85 @@ fn css_parse() -> void {
     }
 }
 
-// Node chain encoding: "tag.cls1.cls2#id;tag..." outer first.
+// Node chain encoding: "tag.cls#id[attr=enc];tag..." outer first.
 let css_elems: string[];
 
-// Does compound (tag.class#id, * ok) match one chain element?
+// One attribute test against chain element el, whose attrs are
+// [name=enc][bool] after tag.cls#id. op "" = presence only.
+fn css_attr_match(el: string, name: string, op: string,
+                  want0: string, ci: int) -> int {
+    let want: string = want0;
+    if (ci == 1) { want = lower_str(want); }
+    let i: int = find_sub(el, "[", 0);
+    while (i >= 0 && i < len(el)) {
+        let close: int = find_sub(el, "]", i);
+        if (close < 0) { return 0; }
+        let inside: string = substr(el, i + 1, close - i - 1);
+        let eq: int = find_sub(inside, "=", 0);
+        let aname: string = inside;
+        let aval: string = "";
+        let has_val: int = 0;
+        if (eq >= 0) {
+            aname = substr(inside, 0, eq);
+            has_val = 1;
+        }
+        if (aname == name) {
+            if (eq >= 0) {
+                aval = css_dec(substr(inside, eq + 1,
+                                       len(inside) - eq - 1));
+            }
+            if (len(op) == 0) { return 1; }
+            if (has_val == 0) { aval = ""; }
+            if (ci == 1) { aval = lower_str(aval); }
+            if (op == "=") {
+                if (aval == want) { return 1; }
+            }
+            if (op == "~=" && len(want) > 0) {
+                let n: int = split_into(aval, 32);
+                let words: string[] = css_parts;
+                let w: int = 0;
+                while (w < n) {
+                    if (words[w] == want) { return 1; }
+                    w = w + 1;
+                }
+            }
+            if (op == "|=") {
+                if (aval == want) { return 1; }
+                if (starts_with(aval, want + "-") == 1) {
+                    return 1;
+                }
+            }
+            if (op == "^=" && len(want) > 0) {
+                if (starts_with(aval, want) == 1) { return 1; }
+            }
+            if (op == "$=" && len(want) > 0 &&
+                len(aval) >= len(want)) {
+                if (substr(aval, len(aval) - len(want),
+                           len(want)) == want) { return 1; }
+            }
+            if (op == "*=" && len(want) > 0) {
+                if (find_sub(aval, want, 0) >= 0) { return 1; }
+            }
+            // same name may repeat: keep scanning other attrs
+        }
+        i = find_sub(el, "[", close);
+    }
+    return 0;
+}
+
+// Does compound (tag.class#id[attr=v], * ok) match one element?
 fn css_compound_match(comp: string, el: string) -> int {
     if (len(comp) == 0 || len(el) == 0) { return 0; }
-    let cut: int = len(el);
-    let dot: int = find_sub(el, ".", 0);
-    let hash: int = find_sub(el, "#", 0);
+    // tag/class/id live before the first [attr]
+    let head_end: int = find_sub(el, "[", 0);
+    if (head_end < 0) { head_end = len(el); }
+    let head: string = substr(el, 0, head_end);
+    let cut: int = len(head);
+    let dot: int = find_sub(head, ".", 0);
+    let hash: int = find_sub(head, "#", 0);
     if (dot >= 0 && dot < cut) { cut = dot; }
     if (hash >= 0 && hash < cut) { cut = hash; }
-    let el_tag: string = substr(el, 0, cut);
+    let el_tag: string = substr(head, 0, cut);
     let i: int = 0;
     let c0: int = char_at(comp, 0);
     if (c0 == 42) { i = 1; }
@@ -328,29 +551,77 @@ fn css_compound_match(comp: string, el: string) -> int {
     } }
     while (i < len(comp)) {
         let mark: int = char_at(comp, i);
-        if (mark != 46 && mark != 35) { return 0; }
-        i = i + 1;
-        let st2: int = i;
-        while (i < len(comp) && char_at(comp, i) != 46 &&
-               char_at(comp, i) != 35) {
-            i = i + 1;
-        }
-        let name: string = substr(comp, st2, i - st2);
-        if (len(name) == 0) { return 0; }
-        // segment must exist whole: .name followed by . # or end
-        let needle: string = chr(mark) + name;
-        let at: int = find_sub(el, needle, 0);
-        let found: int = 0;
-        while (at >= 0 && found == 0) {
-            let after: int = at + len(needle);
-            if (after >= len(el) || char_at(el, after) == 46 ||
-                char_at(el, after) == 35) {
-                found = 1;
-            } else {
-                at = find_sub(el, needle, at + 1);
+        if (mark == 91) { // [attr...] normalized form
+            let close: int = find_sub(comp, "]", i);
+            if (close < 0) { return 0; }
+            let inside: string = substr(comp, i + 1,
+                                         close - i - 1);
+            let j: int = 0;
+            while (j < len(inside) &&
+                   attr_name_char(char_at(inside, j)) == 1) {
+                j = j + 1;
             }
+            let name: string = substr(inside, 0, j);
+            if (len(name) == 0) { return 0; }
+            if (j >= len(inside)) {
+                if (css_attr_match(el, name, "", "", 0) == 0) {
+                    return 0;
+                }
+            } else {
+                let op: string = "";
+                if (char_at(inside, j) == 61) {
+                    op = "=";
+                    j = j + 1;
+                } else {
+                    if (j + 1 >= len(inside) ||
+                        char_at(inside, j + 1) != 61) {
+                        return 0;
+                    }
+                    op = chr(char_at(inside, j)) + "=";
+                    j = j + 2;
+                }
+                let rest: string = substr(inside, j,
+                                           len(inside) - j);
+                let ci: int = 0;
+                if (len(rest) >= 2 &&
+                    char_at(rest, len(rest) - 2) == 33) {
+                    if (char_at(rest, len(rest) - 1) == 105) {
+                        ci = 1;
+                    }
+                    rest = substr(rest, 0, len(rest) - 2);
+                }
+                if (css_attr_match(el, name, op,
+                                   css_dec(rest), ci) == 0) {
+                    return 0;
+                }
+            }
+            i = close + 1;
+        } else {
+            if (mark != 46 && mark != 35) { return 0; }
+            i = i + 1;
+            let st2: int = i;
+            while (i < len(comp) && char_at(comp, i) != 46 &&
+                   char_at(comp, i) != 35 &&
+                   char_at(comp, i) != 91) {
+                i = i + 1;
+            }
+            let name2: string = substr(comp, st2, i - st2);
+            if (len(name2) == 0) { return 0; }
+            let needle: string = chr(mark) + name2;
+            let at: int = find_sub(head, needle, 0);
+            let found: int = 0;
+            while (at >= 0 && found == 0) {
+                let after: int = at + len(needle);
+                if (after >= len(head) ||
+                    char_at(head, after) == 46 ||
+                    char_at(head, after) == 35) {
+                    found = 1;
+                } else {
+                    at = find_sub(head, needle, at + 1);
+                }
+            }
+            if (found == 0) { return 0; }
         }
-        if (found == 0) { return 0; }
     }
     return 1;
 }
@@ -376,9 +647,9 @@ fn css_match_at(ti: int, ei: int) -> int {
     return 0;
 }
 
-fn css_selector_match(sel: string) -> int {
-    let n: int = split_into(sel, 32);
-    css_tok = css_parts;
+fn css_selector_match(r: int) -> int {
+    css_tok = css_rule_tok[r];
+    let n: int = len(css_tok);
     if (n == 0) { return 0; }
     // rightmost compound may match an ancestor (inheritance)
     let ei: int = len(css_elems) - 1;
@@ -397,9 +668,8 @@ fn css_apply_all() -> void {
     let br: int = 0;
     while (br < len(css_sel)) {
         if (css_sel[br] == "body" &&
-            (lower_str(trim(css_prop[br])) == "background" ||
-             lower_str(trim(css_prop[br])) ==
-                 "background-color")) {
+            (css_prop[br] == "background" ||
+             css_prop[br] == "background-color")) {
             let bc: int = css_color(css_val[br]);
             if (bc >= 0) { page_bg = bc; }
         }
@@ -413,6 +683,7 @@ fn css_apply_all() -> void {
         }
         ms = ms + 1;
     }
+    let last_chain: string = chr(1);
     let i: int = 0;
     while (i < len(dom_kind)) {
         dom_color[i] = -1;
@@ -421,15 +692,19 @@ fn css_apply_all() -> void {
         dom_align[i] = 0;
         dom_bold[i] = 0;
         dom_hidden[i] = 0;
-        let nsplit: int = split_into(dom_chain[i], 59);
-        css_elems = css_parts;
+        if (dom_chain[i] != last_chain) {
+            let nsplit: int = split_into(dom_chain[i], 59);
+            css_elems = css_parts;
+            last_chain = dom_chain[i];
+        }
         let spec: int = 0;
         while (spec <= max_spec) {
             let r: int = 0;
             while (r < len(css_sel)) {
                 if (css_sel_kind[r] == spec &&
-                    css_selector_match(css_sel[r]) == 1) {
-                    css_apply_decl(i, css_prop[r], css_val[r]);
+                    css_selector_match(r) == 1) {
+                    css_apply_decl_norm(i, css_prop[r],
+                                        css_val[r]);
                 }
                 r = r + 1;
             }

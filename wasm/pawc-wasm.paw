@@ -481,7 +481,9 @@ fn parse_program() -> void {
 // bool values (i32), arrays incl. nested int[][]/string[][]/
 // bool[][] and deeper (literal, index
 // read/write, len, push with doubling growth, bounds/null trap,
-// aliasing, array params/returns/globals; heap at 65536..4194304 (64 pages, PawBrowser/AAA),
+// aliasing, array params/returns/globals; heap at 65536..16777216 (256 pages, PawBrowser/AAA; raised
+// from 64 pages 2026-12-28: the bump heap leaks by design and
+// a long PawBrowser session / its test suite hit the 4 MB cap),
 // leaked by design like the x86-64 runtime), string values
 // (variables/params/returns/globals, literals in linear memory,
 // + concat, ==/!=, len, s[i]/char_at, substr, chr, int_to_str,
@@ -1280,7 +1282,7 @@ fn global_init(g: int) -> int {
 fn gen_runtime() -> void {
     let lines: string[] = [
         "  (; array+string runtime: header len/cap/data, i32 elems,",
-        "     bump heap 65536..4194304 leaked by design; bounds/null",
+        "     bump heap 65536..16777216 leaked by design; bounds/null",
         "     trap mirrors the x86-64 runtime panic ;)",
         "  (func $__alloc (param i32) (result i32)",
         "    (local i32)",
@@ -1312,7 +1314,7 @@ fn gen_runtime() -> void {
         "    i32.add",
         "    global.set $__heap",
         "    global.get $__heap",
-        "    i32.const 4194304",
+        "    i32.const 16777216",
         "    i32.gt_s",
         "    if",
         "    unreachable",
@@ -2579,7 +2581,7 @@ fn gen_program() -> void {
              "exec" + chr(34) +
              " (func $exec (param i32 i32) (result i32)))");
     }
-    emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 64)");
+    emit("  (memory (export " + chr(34) + "memory" + chr(34) + ") 256)");
     emit("  (global $__heap (mut i32) (i32.const 65536))");
     gen_runtime();
     gen_host_runtime();

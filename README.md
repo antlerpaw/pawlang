@@ -264,7 +264,7 @@ shifts right and appends at `i == len`, `reverse` reverses
 in place with empty/single as no-ops; null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
-a bump heap at 65536..4194304 (64 pages) in linear
+a bump heap at 65536..16777216 (256 pages) in linear
 memory (leaked by design, like the x86-64 runtime);
 out-of-bounds and null-array access trap, mirroring the x86-64
 panic, and `len` of a null array is 0. Strings are values too:
