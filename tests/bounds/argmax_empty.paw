@@ -1,0 +1,6 @@
+fn main() -> int {
+    let xs: int[] = [];
+    print(argmax(xs));
+    print("should-not-reach");
+    return 0;
+}

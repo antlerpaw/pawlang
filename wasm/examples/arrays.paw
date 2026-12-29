@@ -1297,6 +1297,68 @@ fn argmin_null() -> int {
     return argmin(fresh);
 }
 
+fn argmax_test() -> int {
+    let xs: int[] = [5, 2, 8, 2];
+    return argmax(xs);
+}
+
+fn argmax_all_same() -> int {
+    let xs: int[] = [-7, -7, -7];
+    return argmax(xs);
+}
+
+fn argmax_negative() -> int {
+    let xs: int[] = [-5, 3, -9];
+    return argmax(xs);
+}
+
+fn argmax_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return argmax(flags);
+}
+
+fn argmax_bool_same() -> int {
+    let flags: bool[] = [false, false, false];
+    return argmax(flags);
+}
+
+fn argmax_single() -> int {
+    let xs: int[] = [-7];
+    return argmax(xs);
+}
+
+fn argmax_zero() -> int {
+    let xs: int[] = [5, 0, -1];
+    return argmax(xs);
+}
+
+fn argmax_empty() -> int {
+    let xs: int[] = [];
+    return argmax(xs);
+}
+
+fn argmax_big() -> int {
+    let xs: int[] = [2000000000, -2000000000, 0];
+    return argmax(xs);
+}
+
+fn argmax_int_max() -> int {
+    let xs: int[] = [0, 2147483647, 5];
+    return argmax(xs);
+}
+
+fn argmax_original() -> int {
+    let xs: int[] = [9, 1, 9, 1, 3];
+    let v: int = argmax(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn argmax_null() -> int {
+    let fresh: int[];
+    return argmax(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1490,5 +1552,15 @@ fn main() -> int {
     print(argmin_big());
     print(argmin_int_min());
     print(argmin_original());
+    print(argmax_test());
+    print(argmax_all_same());
+    print(argmax_negative());
+    print(argmax_bool());
+    print(argmax_bool_same());
+    print(argmax_single());
+    print(argmax_zero());
+    print(argmax_big());
+    print(argmax_int_max());
+    print(argmax_original());
     return 0;
 }

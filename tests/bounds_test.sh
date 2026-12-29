@@ -120,7 +120,9 @@ for spec in \
   "minabs_null|pawlang: panic: minabs on null array" \
   "minabs_empty|pawlang: panic: minabs on empty array" \
   "argmin_null|pawlang: panic: argmin on null array" \
-  "argmin_empty|pawlang: panic: argmin on empty array"
+  "argmin_empty|pawlang: panic: argmin on empty array" \
+  "argmax_null|pawlang: panic: argmax on null array" \
+  "argmax_empty|pawlang: panic: argmax on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then
