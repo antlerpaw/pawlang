@@ -416,6 +416,62 @@ fn avg_null() -> int {
     return avg(fresh);
 }
 
+fn median_test() -> int {
+    let xs: int[] = [30, 10, 20, 20, -5];
+    return median(xs);
+}
+
+fn median_even() -> int {
+    let xs: int[] = [10, -3, 20, 20];
+    return median(xs);
+}
+
+fn median_even_neg() -> int {
+    let xs: int[] = [-7, 0];
+    return median(xs);
+}
+
+fn median_even_mixed() -> int {
+    let xs: int[] = [-1, 2];
+    return median(xs);
+}
+
+fn median_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return median(flags);
+}
+
+fn median_no_mutate() -> int {
+    let xs: int[] = [30, 10, 20];
+    let m: int = median(xs);
+    return m * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn median_single() -> int {
+    let xs: int[] = [-42];
+    return median(xs);
+}
+
+fn median_big() -> int {
+    let xs: int[] = [2000000000, 2000000000];
+    return median(xs);
+}
+
+fn median_big_neg() -> int {
+    let xs: int[] = [-2000000000, -2000000000];
+    return median(xs);
+}
+
+fn median_empty() -> int {
+    let xs: int[] = [];
+    return median(xs);
+}
+
+fn median_null() -> int {
+    let fresh: int[];
+    return median(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -467,5 +523,14 @@ fn main() -> int {
     print(avg_test());
     print(avg_neg());
     print(avg_bool());
+    print(median_test());
+    print(median_even());
+    print(median_even_neg());
+    print(median_even_mixed());
+    print(median_bool());
+    print(median_no_mutate());
+    print(median_single());
+    print(median_big());
+    print(median_big_neg());
     return 0;
 }

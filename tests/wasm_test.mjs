@@ -431,7 +431,8 @@ check("arrays main log matches x86-64 parity output", () => {
     "1920", "40104", "labs!antler", "3", "52", "71", "110",
     "10", "10", "10", "0", "2130", "230", "21", "20", "-1",
     "310", "210", "31", "20", "0", "47", "3", "0", "11",
-    "-3", "1"]);
+    "-3", "1", "20", "15", "-3", "0", "1", "2030120", "-42",
+    "2000000000", "-2000000000"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -504,6 +505,19 @@ check("avg int trunc/bool, empty and null trap", () => {
   assert.equal(arrays.ex.avg_bool(), 1);
   assert.throws(() => arrays.ex.avg_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.avg_null(), WebAssembly.RuntimeError);
+});
+check("median odd/even trunc/bool/no-mutate/big, empty and null trap", () => {
+  assert.equal(arrays.ex.median_test(), 20);
+  assert.equal(arrays.ex.median_even(), 15);
+  assert.equal(arrays.ex.median_even_neg(), -3);
+  assert.equal(arrays.ex.median_even_mixed(), 0);
+  assert.equal(arrays.ex.median_bool(), 1);
+  assert.equal(arrays.ex.median_no_mutate(), 2030120);
+  assert.equal(arrays.ex.median_single(), -42);
+  assert.equal(arrays.ex.median_big(), 2000000000);
+  assert.equal(arrays.ex.median_big_neg(), -2000000000);
+  assert.throws(() => arrays.ex.median_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.median_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

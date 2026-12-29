@@ -205,6 +205,7 @@ fn builtin_doc(w: string) -> string {
     if (w == "count") { return "count(arr, value) -> int - number of matches; strings by content, nested by identity; empty 0, null panics"; }
     if (w == "sum") { return "sum(arr) -> int - total of int[] (bool[] true=1); empty 0, null panics"; }
     if (w == "avg") { return "avg(arr) -> int - mean of int[] (bool[] true=1), truncating division; empty and null panic"; }
+    if (w == "median") { return "median(arr) -> int - middle value of int[] (bool[] true=1), even length truncating mean of two middles, original not reordered; empty and null panic"; }
     if (w == "char_at") { return "char_at(s: string, i: int) -> int - byte at index"; }
     if (w == "substr") { return "substr(s: string, start: int, len: int) -> string"; }
     if (w == "chr") { return "chr(c: int) -> string - one-byte string"; }
@@ -458,7 +459,7 @@ fn completion_items(text: string) -> string {
     let count: int = 0;
     let words: string[] = ["fn", "let", "if", "else", "while", "return",
         "true", "false", "int", "string", "bool", "void",
-        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg",
+        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median",
         "char_at",
         "substr", "chr", "int_to_str", "str_to_int", "read_file",
         "write_file", "read_line", "read_bytes", "stdin_eof",

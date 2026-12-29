@@ -82,6 +82,10 @@ fn main() -> int {
   `avg(arr)` (returns `int`; mean of an `int[]`/`bool[]`
   like `sum`, integer division truncating toward zero;
   empty and null arrays panic),
+  `median(arr)` (returns `int`; middle value of an
+  `int[]`/`bool[]` like `sum`, even length is the truncating
+  mean of the two middle values, the original array is not
+  reordered; empty and null arrays panic),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -104,6 +108,10 @@ fn main() -> int {
   pusta daje 0, null panika.
   `avg(arr)` zwraca int: srednia int[]/bool[] jak sum,
   dzielenie calkowite w strone zera; pusta i null panika.
+  `median(arr)` zwraca int: wartosc srodkowa int[]/bool[]
+  jak sum, parzysta dlugosc to srednia dwoch srodkowych
+  (dzielenie w strone zera), oryginal bez zmian kolejnosci;
+  pusta i null panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -112,6 +120,7 @@ fn main() -> int {
   `count(arr,v)->int` matches;eq=contains;empty=0;null=panic/trap.
   `sum(arr)->int` int[] total;bool true=1;empty=0;null=panic/trap.
   `avg(arr)->int` mean;trunc div;empty|null=panic/trap.
+  `median(arr)->int` middle;even=trunc mean of 2 middles;orig order kept;empty|null=panic/trap.
 
 ## Build and run
 
@@ -244,6 +253,9 @@ Checked, with a panic on violation:
   `avg` on a null or empty array
   (`pawlang: panic: avg on null array` /
   `pawlang: panic: avg on empty array`),
+  `median` on a null or empty array
+  (`pawlang: panic: median on null array` /
+  `pawlang: panic: median on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -301,7 +313,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -309,8 +321,10 @@ in place with empty/single as no-ops, `contains` tests
 membership, `index_of` the first index or `-1` and `count`
 the number of matches (strings
 by content, nested by identity, empty false/-1/0), `sum`
-the `int[]`/`bool[]` total (empty 0) and `avg` the
-truncating mean (empty traps);
+the `int[]`/`bool[]` total (empty 0), `avg` the
+truncating mean (empty traps) and `median` the middle
+value, even length the truncating mean of the two middles
+without reordering the original (empty traps);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

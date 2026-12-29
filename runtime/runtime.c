@@ -440,6 +440,36 @@ long paw_array_avg(PawArray *a) {
         total += a->data[i];
     return total / a->len;
 }
+static int paw_long_cmp(const void *pa, const void *pb) {
+    long a = *(const long *)pa;
+    long b = *(const long *)pb;
+    return (a > b) - (a < b);
+}
+long paw_array_median(PawArray *a) {
+    /* median(arr) builtin: middle value of an int[] (bool[]
+     * counts true as 1, false as 0) after sorting a copy, so
+     * the original array is never reordered. Even length is
+     * the truncating mean of the two middle values, computed
+     * without overflow. Empty and null panic like avg. */
+    paw_array_check_live(a, "median");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: median on empty array\n");
+        exit(1);
+    }
+    long *copy = paw_xcalloc((size_t)a->len, sizeof(long),
+                             "median copy");
+    memcpy(copy, a->data, (size_t)a->len * sizeof(long));
+    qsort(copy, (size_t)a->len, sizeof(long), paw_long_cmp);
+    long lo = copy[(a->len - 1) / 2];
+    long hi = copy[a->len / 2];
+    free(copy);
+    if (lo == hi) return lo;
+    /* Overflow-safe truncating mean of lo and hi: opposite
+     * signs cannot overflow when added; same sign halves
+     * first and adds the remainders. */
+    if ((lo < 0) != (hi < 0)) return (lo + hi) / 2;
+    return lo / 2 + hi / 2 + ((lo % 2) + (hi % 2)) / 2;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
