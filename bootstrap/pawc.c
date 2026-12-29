@@ -512,6 +512,7 @@ static const Builtin builtins[] = {
     { "varianceabs", "n", 1, "paw_array_varianceabs" },
     { "stddevabs", "n", 1, "paw_array_stddevabs" },
     { "rmsabs", "n", 1, "paw_array_rmsabs" },
+    { "sumsqabs", "n", 1, "paw_array_sumsqabs" },
     { "arg_count", "", 1, "paw_arg_count" },
     { "arg", "i", 2, "paw_arg" },
     { "read_line", "", 2, "paw_read_line" },

@@ -384,6 +384,22 @@ fn main() -> int {
   `rmsabs([INT_MAX, 0])` is `1518500249` and
   `rmsabs([INT_MIN, 0])` is `1518500249`; empty and
   null arrays panic, like `rms`),
+  `sumsqabs(arr)` (returns `int`; sum of squares of the
+  absolute values of an `int[]`, and of a `bool[]`
+  counting `true` as `1` and `false` as `0`, as
+  `sum(abs(x)^2)` exactly like `sumsq`, so
+  `sumsqabs([-3, 4])` is `25`, `sumsqabs([3, 4])` is
+  `25`, `sumsqabs([-5])` is `25` and `sumsqabs([0, 0])`
+  is `0` while a mixed `bool[]` is `2` and
+  `sumsqabs([true, true, true])` is `3`; the original
+  array is not reordered; each element is widened to
+  `i64` before `abs`, so `abs(INT_MIN)` is `2147483648`
+  in the `i64` intermediate, `i64` intermediates wrap
+  identically on native and wasm like `sumsq` and the
+  result wraps in `i32`, so `sumsqabs([INT_MIN])` is
+  `0`, `sumsqabs([INT_MAX, 0])` is `1` and
+  `sumsqabs([INT_MIN, 0])` is `0`; empty is `0`, a null
+  array panics, like `sumsq`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -658,6 +674,19 @@ fn main() -> int {
   rmsabs([INT_MAX,0])=1518500249 a
   rmsabs([INT_MIN,0])=1518500249; pusta i null
   panika, jak rms.
+  `sumsqabs(arr)` zwraca int: suma kwadratow wartosci
+  bezwzglednych int[] (bool[] true=1, false=0),
+  sum(abs(x)^2) dokladnie jak sumsq, wiec
+  sumsqabs([-3,4])=25, sumsqabs([3,4])=25,
+  sumsqabs([-5])=25 a sumsqabs([0,0])=0, mieszany
+  bool[] daje 2 a sumsqabs([true,true,true])=3;
+  oryginal bez zmian kolejnosci; element poszerzany
+  do i64 przed abs, wiec abs(INT_MIN)=2147483648
+  w posrednim i64, posrednie i64 zawijaja tak samo
+  native i wasm jak sumsq a wynik zawija w i32, wiec
+  sumsqabs([INT_MIN])=0, sumsqabs([INT_MAX,0])=1 a
+  sumsqabs([INT_MIN,0])=0; pusta daje 0, null panika,
+  jak sumsq.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -698,6 +727,8 @@ fn main() -> int {
   `stddevabs(arr)->int` population;floor sqrt(varianceabs) like stddev/variance;var wraps i32 first, var<=0=0;-3+3 together ([-3,3]=0,[0,4]=2,[0,2]=1);bool true=1 false=0 mixed=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps ([INT_MIN,0]=0,[INT_MAX,0]=0 var wraps neg);empty|null=panic/trap.
 
   `rmsabs(arr)->int` floor sqrt(sum(abs(x)^2)/n trunc0) like rms;mean<=0=0;[-3,4]=3,[3,4]=3,[-5]=5,[0,0]=0;bool true=1 false=0 mixed=0,[true,true]=1;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;result i32 wraps ([INT_MIN]=INT_MIN,[INT_MAX,0]=1518500249,[INT_MIN,0]=1518500249);empty|null=panic/trap.
+
+  `sumsqabs(arr)->int` sum(abs(x)^2) like sumsq;[-3,4]=25,[3,4]=25,[-5]=25,[0,0]=0;bool true=1 false=0 mixed=2,[true,true,true]=3;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;result i32 wraps ([INT_MIN]=0,[INT_MAX,0]=1,[INT_MIN,0]=0);empty=0;null=panic/trap.
 
 ## Build and run
 
@@ -915,6 +946,9 @@ Checked, with a panic on violation:
   `rmsabs` on a null or empty array
   (`pawlang: panic: rmsabs on null array` /
   `pawlang: panic: rmsabs on empty array`),
+  `sumsqabs` on a null array
+  (`pawlang: panic: sumsqabs on null array`; empty is
+  `0`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -972,7 +1006,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`/`rmsabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`/`rmsabs`/`sumsqabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -1143,7 +1177,17 @@ is `0` or wraps negative, `i64` intermediates wrap
 like `rms` and the result wraps in `i32` so
 `[INT_MIN]` is `INT_MIN`, `[INT_MAX, 0]` is
 `1518500249` and `[INT_MIN, 0]` is `1518500249`,
-without reordering the original, empty/null trap);
+without reordering the original, empty/null trap) and
+`sumsqabs` the sum of squares of the absolute values
+`sum(abs(x)^2)` exactly like `sumsq` (each element
+widened to `i64` before `abs`, so `abs(INT_MIN)` is
+`2147483648` there, `[-3, 4]` is `25`, `[3, 4]` is
+`25`, `[-5]` is `25`, `[0, 0]` is `0`, mixed `bool[]`
+is `2` and `[true, true, true]` is `3`, `i64`
+intermediates wrap like `sumsq` and the result wraps
+in `i32` so `[INT_MIN]` is `0`, `[INT_MAX, 0]` is `1`
+and `[INT_MIN, 0]` is `0`, without reordering the
+original, empty 0, null trap);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

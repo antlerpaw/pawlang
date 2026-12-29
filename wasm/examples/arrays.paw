@@ -2421,6 +2421,82 @@ fn rmsabs_null() -> int {
     return rmsabs(fresh);
 }
 
+fn sumsqabs_test() -> int {
+    let xs: int[] = [0, -4, 4, 8];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_sign() -> int {
+    let xs: int[] = [-3, 4];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_positive() -> int {
+    let xs: int[] = [3, 4];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_negative() -> int {
+    let xs: int[] = [-1, -2, -3, -4];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return sumsqabs(flags);
+}
+
+fn sumsqabs_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return sumsqabs(flags);
+}
+
+fn sumsqabs_single() -> int {
+    let xs: int[] = [-5];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_zero() -> int {
+    let xs: int[] = [0, 0];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_empty() -> int {
+    let xs: int[] = [];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_big_wrap() -> int {
+    let xs: int[] = [2000000000, 2000000000, 2000000000];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_int_max() -> int {
+    let xs: int[] = [2147483647, 0];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return sumsqabs(xs);
+}
+
+fn sumsqabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = sumsqabs(xs);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn sumsqabs_null() -> int {
+    let fresh: int[];
+    return sumsqabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2773,5 +2849,19 @@ fn main() -> int {
     print(lastindexofabs_int_min_vs_int_max());
     print(lastindexofabs_int_max_match());
     print(lastindexofabs_original());
+    print(sumsqabs_test());
+    print(sumsqabs_sign());
+    print(sumsqabs_positive());
+    print(sumsqabs_negative());
+    print(sumsqabs_bool());
+    print(sumsqabs_bool_same());
+    print(sumsqabs_single());
+    print(sumsqabs_zero());
+    print(sumsqabs_empty());
+    print(sumsqabs_big_wrap());
+    print(sumsqabs_int_max());
+    print(sumsqabs_int_min());
+    print(sumsqabs_int_min_single());
+    print(sumsqabs_original());
     return 0;
 }

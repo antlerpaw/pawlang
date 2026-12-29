@@ -470,7 +470,9 @@ check("arrays main log matches x86-64 parity output", () => {
     "3", "3", "2", "2", "2", "0", "1", "2", "0", "1", "0", "2", "197053",
     "1", "1", "1", "1", "1", "0", "1", "1", "0", "1", "0", "1", "97053",
     "0", "1", "1", "1", "1", "-1", "0", "1", "-1", "0", "-1", "1", "97053",
-    "2", "2", "2", "2", "2", "-1", "0", "3", "-1", "2", "-1", "2", "297053"]);
+    "2", "2", "2", "2", "2", "-1", "0", "3", "-1", "2", "-1", "2", "297053",
+    "96", "25", "25", "30", "2", "3", "25", "0", "0", "-659554304",
+    "1", "0", "0", "4397053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -994,6 +996,23 @@ check("rmsabs basic/sign/positive/negative/bool/bool-same/single/floor/zero/big-
   assert.equal(arrays.ex.rmsabs_original(), 397053);
   assert.throws(() => arrays.ex.rmsabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.rmsabs_null(), WebAssembly.RuntimeError);
+});
+check("sumsqabs basic/sign/positive/negative/bool/bool-same/single/zero/empty/big-wrap/int-max/int-min/int-min-single/orig, null trap", () => {
+  assert.equal(arrays.ex.sumsqabs_test(), 96);
+  assert.equal(arrays.ex.sumsqabs_sign(), 25);
+  assert.equal(arrays.ex.sumsqabs_positive(), 25);
+  assert.equal(arrays.ex.sumsqabs_negative(), 30);
+  assert.equal(arrays.ex.sumsqabs_bool(), 2);
+  assert.equal(arrays.ex.sumsqabs_bool_same(), 3);
+  assert.equal(arrays.ex.sumsqabs_single(), 25);
+  assert.equal(arrays.ex.sumsqabs_zero(), 0);
+  assert.equal(arrays.ex.sumsqabs_empty(), 0);
+  assert.equal(arrays.ex.sumsqabs_big_wrap(), -659554304);
+  assert.equal(arrays.ex.sumsqabs_int_max(), 1);
+  assert.equal(arrays.ex.sumsqabs_int_min(), 0);
+  assert.equal(arrays.ex.sumsqabs_int_min_single(), 0);
+  assert.equal(arrays.ex.sumsqabs_original(), 4397053);
+  assert.throws(() => arrays.ex.sumsqabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

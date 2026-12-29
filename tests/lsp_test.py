@@ -78,7 +78,7 @@ send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
                  "position": {"line": 6, "character": 4}}})
 r = recv()
 labels = [i["label"] for i in r["result"]]
-for want in ("fn", "say", "spawn", "write_stderr", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "productabs", "uniqueabs", "countabs", "containsabs", "indexofabs", "lastindexofabs", "varianceabs", "stddevabs", "rmsabs", "fib", "main"):
+for want in ("fn", "say", "spawn", "write_stderr", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "productabs", "uniqueabs", "countabs", "containsabs", "indexofabs", "lastindexofabs", "varianceabs", "stddevabs", "rmsabs", "sumsqabs", "fib", "main"):
     assert want in labels, (want, labels)
 
 # didChange to a clean doc clears diagnostics
@@ -565,6 +565,25 @@ r = recv()
 assert "rmsabs(arr) -> int" in r["result"]["contents"]["value"], r
 assert "root mean square of absolute values" in r["result"]["contents"]["value"], r
 assert "empty and null panic" in r["result"]["contents"]["value"], r
+
+# hover over sumsqabs builtin, completion already checked above
+sumsqabs_doc = ("fn main() -> int {\n"
+                "    let xs: int[] = [-3, 4];\n"
+                "    print(sumsqabs(xs));\n"
+                "    return 0;\n"
+                "}\n")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 29},
+                 "contentChanges": [{"text": sumsqabs_doc}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+send({"jsonrpc": "2.0", "id": 36, "method": "textDocument/hover",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 2, "character": 12}}})
+r = recv()
+assert "sumsqabs(arr) -> int" in r["result"]["contents"]["value"], r
+assert "sum of squares of absolute values" in r["result"]["contents"]["value"], r
+assert "empty 0, null panic" in r["result"]["contents"]["value"], r
 
 send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
 r = recv()

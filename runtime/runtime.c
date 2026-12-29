@@ -1209,6 +1209,31 @@ long paw_array_rmsabs(PawArray *a) {
     }
     return (long)(int)lo;
 }
+long paw_array_sumsqabs(PawArray *a) {
+    /* sumsqabs(arr): sum(abs(x)^2) of an int[] (bool[]
+     * counts true as 1, false as 0), exactly like sumsq
+     * over absolute values, so sumsqabs([-3, 4])=25,
+     * sumsqabs([3, 4])=25, sumsqabs([-5])=25,
+     * sumsqabs([0, 0])=0 and a mixed bool[] is 2 while
+     * [true, true, true] is 3. Empty is 0 like sumsq; a
+     * null array panics like sumsq. The original array is
+     * never reordered. Each element is widened to i64
+     * before abs, so abs(INT_MIN)=2147483648, i64
+     * intermediates wrap like sumsq (computed in unsigned
+     * long so there is no signed overflow UB), and the
+     * result wraps in i32, so sumsqabs([INT_MIN])=0
+     * (2^62 wraps), sumsqabs([INT_MAX, 0])=1 and
+     * sumsqabs([INT_MIN, 0])=0. */
+    paw_array_check_live(a, "sumsqabs");
+    unsigned long total = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        total += ax * ax;
+    }
+    return (long)(int)total;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
