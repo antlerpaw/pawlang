@@ -497,6 +497,21 @@ long paw_array_min(PawArray *a) {
         if (a->data[i] < best) best = a->data[i];
     return best;
 }
+long paw_array_max(PawArray *a) {
+    /* max(arr) builtin: largest element of an int[] (bool[]
+     * counts true as 1, false as 0, so it is 1 if any element
+     * is true, else 0; every element is one word). Empty and
+     * null panic like min: no largest element exists. */
+    paw_array_check_live(a, "max");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: max on empty array\n");
+        exit(1);
+    }
+    long best = a->data[0];
+    for (long i = 1; i < a->len; i++)
+        if (a->data[i] > best) best = a->data[i];
+    return best;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
