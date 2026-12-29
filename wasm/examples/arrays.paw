@@ -798,6 +798,63 @@ fn variance_null() -> int {
     return variance(fresh);
 }
 
+fn stddev_test() -> int {
+    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];
+    return stddev(xs);
+}
+
+fn stddev_all_same() -> int {
+    let xs: int[] = [7, 7, 7];
+    return stddev(xs);
+}
+
+fn stddev_negative() -> int {
+    let xs: int[] = [-5, 5];
+    return stddev(xs);
+}
+
+fn stddev_bool() -> int {
+    let flags: bool[] = [false, true, false, true];
+    return stddev(flags);
+}
+
+fn stddev_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return stddev(flags);
+}
+
+fn stddev_single() -> int {
+    let xs: int[] = [-7];
+    return stddev(xs);
+}
+
+fn stddev_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return stddev(xs);
+}
+
+fn stddev_floor() -> int {
+    let xs: int[] = [0, 3];
+    return stddev(xs);
+}
+
+fn stddev_original() -> int {
+    let xs: int[] = [5, 1, 5, 1, 3];
+    let v: int = stddev(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn stddev_empty() -> int {
+    let xs: int[] = [];
+    return stddev(xs);
+}
+
+fn stddev_null() -> int {
+    let fresh: int[];
+    return stddev(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -909,5 +966,14 @@ fn main() -> int {
     print(variance_single());
     print(variance_big());
     print(variance_original());
+    print(stddev_test());
+    print(stddev_all_same());
+    print(stddev_negative());
+    print(stddev_bool());
+    print(stddev_bool_same());
+    print(stddev_single());
+    print(stddev_big());
+    print(stddev_floor());
+    print(stddev_original());
     return 0;
 }

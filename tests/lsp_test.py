@@ -78,7 +78,7 @@ send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
                  "position": {"line": 6, "character": 4}}})
 r = recv()
 labels = [i["label"] for i in r["result"]]
-for want in ("fn", "say", "spawn", "read_line", "mode", "unique", "variance", "fib", "main"):
+for want in ("fn", "say", "spawn", "read_line", "mode", "unique", "variance", "stddev", "fib", "main"):
     assert want in labels, (want, labels)
 
 # didChange to a clean doc clears diagnostics
@@ -142,6 +142,24 @@ send({"jsonrpc": "2.0", "id": 12, "method": "textDocument/hover",
 r = recv()
 assert "variance(arr) -> int" in r["result"]["contents"]["value"], r
 assert "population variance" in r["result"]["contents"]["value"], r
+
+# hover over stddev builtin, completion already checked above
+stddev_doc = ("fn main() -> int {\n"
+                "    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];\n"
+                "    print(stddev(xs));\n"
+                "    return 0;\n"
+                "}\n")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 6},
+                 "contentChanges": [{"text": stddev_doc}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+send({"jsonrpc": "2.0", "id": 13, "method": "textDocument/hover",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 2, "character": 11}}})
+r = recv()
+assert "stddev(arr) -> int" in r["result"]["contents"]["value"], r
+assert "standard deviation" in r["result"]["contents"]["value"], r
 
 send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
 r = recv()

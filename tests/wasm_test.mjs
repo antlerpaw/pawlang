@@ -438,7 +438,8 @@ check("arrays main log matches x86-64 parity output", () => {
     "0", "0", "-294967296", "20", "10", "-3", "-5", "0",
     "1", "0", "-7", "131312", "3", "1", "4", "2", "2",
     "1", "1", "1", "0", "331312", "4", "0", "25", "0",
-    "0", "0", "-1651507200", "351513"]);
+    "0", "0", "-1651507200", "351513", "2", "0", "5", "0",
+    "0", "0", "0", "1", "151513"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -602,6 +603,19 @@ check("variance population/same/negative/bool/single/big/orig, empty and null tr
   assert.equal(arrays.ex.variance_original(), 351513);
   assert.throws(() => arrays.ex.variance_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.variance_null(), WebAssembly.RuntimeError);
+});
+check("stddev population/same/negative/bool/single/big/floor/orig, empty and null trap", () => {
+  assert.equal(arrays.ex.stddev_test(), 2);
+  assert.equal(arrays.ex.stddev_all_same(), 0);
+  assert.equal(arrays.ex.stddev_negative(), 5);
+  assert.equal(arrays.ex.stddev_bool(), 0);
+  assert.equal(arrays.ex.stddev_bool_same(), 0);
+  assert.equal(arrays.ex.stddev_single(), 0);
+  assert.equal(arrays.ex.stddev_big(), 0);
+  assert.equal(arrays.ex.stddev_floor(), 1);
+  assert.equal(arrays.ex.stddev_original(), 151513);
+  assert.throws(() => arrays.ex.stddev_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.stddev_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

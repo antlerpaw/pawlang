@@ -121,6 +121,13 @@ fn main() -> int {
   original array is not reordered; `i64` intermediates
   wrap identically on native and wasm and the result
   wraps in `i32`; empty and null arrays panic),
+  `stddev(arr)` (returns `int`; population standard
+  deviation of an `int[]`, and of a `bool[]` counting
+  `true` as `1` and `false` as `0`, as the integer floor
+  square root of `variance(arr)`, so it is `0` when the
+  variance is `0` or wraps negative on a big array; the
+  original array is not reordered; empty and null arrays
+  panic),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -175,6 +182,11 @@ fn main() -> int {
   zmian kolejnosci; posrednie i64 zawijaja sie tak samo
   native i wasm, wynik zawija sie w i32; pusta i null
   panika.
+  `stddev(arr)` zwraca int: odchylenie standardowe
+  populacyjne int[] (bool[] true=1, false=0), calkowity
+  pierwiastek w dol z variance(arr), wiec 0 gdy wariancja
+  jest 0 albo zawija sie ujemnie na duzej tablicy;
+  oryginal bez zmian kolejnosci; pusta i null panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -191,6 +203,7 @@ fn main() -> int {
   `mode(arr)->int` most frequent;tie=smallest;bool true=1 false=0;orig order kept;empty|null=panic/trap.
   `unique(arr)->int` distinct count;bool true=1 false=0 max2;orig order kept;empty=0;null=panic/trap.
   `variance(arr)->int` population;(n*sum(x*x)-sum(x)^2)/(n*n) trunc0;bool true=1 false=0 mixed=0;orig order kept;i64 wraps;result i32 wraps;empty|null=panic/trap.
+  `stddev(arr)->int` population;floor sqrt(variance);var<=0=0;bool true=1 false=0;orig order kept;empty|null=panic/trap.
 
 ## Build and run
 
@@ -346,6 +359,9 @@ Checked, with a panic on violation:
   `variance` on a null or empty array
   (`pawlang: panic: variance on null array` /
   `pawlang: panic: variance on empty array`),
+  `stddev` on a null or empty array
+  (`pawlang: panic: stddev on null array` /
+  `pawlang: panic: stddev on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -403,7 +419,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -428,7 +444,10 @@ variance by the exact `i64` formula
 `(n*sum(x*x) - sum(x)^2) / (n*n)` truncating toward
 zero without reordering the original (`i64`
 intermediates wrap, result wraps in `i32`, empty
-traps);
+traps) and `stddev` the population standard deviation
+as the integer floor square root of that variance
+(`0` when the variance is `0` or wraps negative,
+without reordering the original, empty traps);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

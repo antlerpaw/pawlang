@@ -106,7 +106,9 @@ for spec in \
   "mode_empty|pawlang: panic: mode on empty array" \
   "unique_null|pawlang: panic: unique on null array" \
   "variance_null|pawlang: panic: variance on null array" \
-  "variance_empty|pawlang: panic: variance on empty array"
+  "variance_empty|pawlang: panic: variance on empty array" \
+  "stddev_null|pawlang: panic: stddev on null array" \
+  "stddev_empty|pawlang: panic: stddev on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

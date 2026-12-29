@@ -596,6 +596,34 @@ long paw_array_variance(PawArray *a) {
     long denominator = (long)(n * n);
     return (long)(int)(numerator / denominator);
 }
+long paw_array_stddev(PawArray *a) {
+    /* stddev(arr): floor(sqrt(variance(arr))) with the exact
+     * variance i64 wrapping above; variance <= 0 (zero, or a
+     * wrapped-negative big case) gives 0. Original kept. */
+    paw_array_check_live(a, "stddev");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: stddev on empty array\n");
+        exit(1);
+    }
+    unsigned long n = (unsigned long)a->len;
+    unsigned long sum = 0;
+    unsigned long sumsq = 0;
+    for (long i = 0; i < a->len; i++) {
+        unsigned long x = (unsigned long)a->data[i];
+        sum += x;
+        sumsq += x * x;
+    }
+    long var = (long)(int)((long)(n * sumsq - sum * sum) / (long)(n * n));
+    if (var <= 0) return 0;
+    long lo = 0;
+    long hi = 46341;
+    while (lo < hi) {
+        long mid = (lo + hi + 1) / 2;
+        if (mid * mid <= var) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

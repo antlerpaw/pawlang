@@ -644,7 +644,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "avg" || n == "median" || n == "product" ||
            n == "min" || n == "max" || n == "range" ||
            n == "mode" || n == "unique" || n == "variance" ||
-           n == "exit" ||
+           n == "stddev" || n == "exit" ||
            n == "char_at" || n == "substr" || n == "str_from_buf" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
            n == "getenv" || n == "arg" || n == "arg_count" ||
@@ -689,7 +689,7 @@ fn expr_type(e: int) -> int {
             n == "count" || n == "sum" || n == "avg" ||
             n == "median" || n == "product" || n == "min" ||
             n == "max" || n == "range" || n == "mode" ||
-            n == "unique" || n == "variance" ||
+            n == "unique" || n == "variance" || n == "stddev" ||
             n == "char_at" ||
             n == "str_to_int" || n == "arg_count" ||
             n == "write_file" || n == "exec") { return 1; }
@@ -1002,6 +1002,18 @@ fn gen_call(e: int) -> void {
         }
         gen_expr(node_a[e]);
         emit("    call $__arr_variance");
+        return;
+    }
+    if (n == "stddev") {
+        if (node_a[e] < 0 ||
+            (expr_type(node_a[e]) != 11 &&
+             expr_type(node_a[e]) != 13) ||
+            node_next[node_a[e]] >= 0) {
+            die("wasm backend: stddev(array) needs one int or " +
+                "bool array");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__arr_stddev");
         return;
     }
     if (n == "peek") {
@@ -2724,6 +2736,132 @@ fn gen_runtime() -> void {
         "    i64.div_s",
         "    i32.wrap_i64",
         "    return",
+        "  )",
+        "  (; stddev: floor sqrt of variance, var<=0 is 0, bool false is 0, orig kept, empty/null trap ;)",
+        "  (func $__arr_stddev (param i32) (result i32)",
+        "    (local i32 i64 i64 i64 i64 i64 i64 i64 i64)",
+        "local.get 0",
+        "i32.eqz",
+        "if",
+        "unreachable",
+        "end",
+        "local.get 0",
+        "i32.load",
+        "i32.eqz",
+        "if",
+        "unreachable",
+        "end",
+        "i32.const 0",
+        "local.set 1",
+        "i64.const 0",
+        "local.set 2",
+        "i64.const 0",
+        "local.set 3",
+        "block",
+        "loop",
+        "local.get 1",
+        "local.get 0",
+        "i32.load",
+        "i32.ge_s",
+        "br_if 1",
+        "local.get 0",
+        "i32.const 8",
+        "i32.add",
+        "i32.load",
+        "local.get 1",
+        "i32.const 4",
+        "i32.mul",
+        "i32.add",
+        "i32.load",
+        "i64.extend_i32_s",
+        "local.set 4",
+        "local.get 2",
+        "local.get 4",
+        "i64.add",
+        "local.set 2",
+        "local.get 3",
+        "local.get 4",
+        "local.get 4",
+        "i64.mul",
+        "i64.add",
+        "local.set 3",
+        "local.get 1",
+        "i32.const 1",
+        "i32.add",
+        "local.set 1",
+        "br 0",
+        "end",
+        "end",
+        "local.get 0",
+        "i32.load",
+        "i64.extend_i32_s",
+        "local.set 5",
+        "local.get 5",
+        "local.get 3",
+        "i64.mul",
+        "local.get 2",
+        "local.get 2",
+        "i64.mul",
+        "i64.sub",
+        "local.get 5",
+        "local.get 5",
+        "i64.mul",
+        "i64.div_s",
+        "i32.wrap_i64",
+        "i64.extend_i32_s",
+        "local.set 6",
+        "local.get 6",
+        "i64.const 0",
+        "i64.le_s",
+        "if",
+        "i32.const 0",
+        "return",
+        "end",
+        "i64.const 0",
+        "local.set 7",
+        "i64.const 46341",
+        "local.set 8",
+        "block",
+        "loop",
+        "local.get 7",
+        "local.get 8",
+        "i64.lt_s",
+        "i32.eqz",
+        "br_if 1",
+        "local.get 7",
+        "local.get 8",
+        "i64.add",
+        "i64.const 1",
+        "i64.add",
+        "i64.const 2",
+        "i64.div_s",
+        "local.set 9",
+        "local.get 9",
+        "local.get 9",
+        "i64.mul",
+        "local.get 6",
+        "i64.le_s",
+        "if",
+        "local.get 9",
+        "local.set 7",
+        "end",
+        "local.get 9",
+        "local.get 9",
+        "i64.mul",
+        "local.get 6",
+        "i64.gt_s",
+        "if",
+        "local.get 9",
+        "i64.const 1",
+        "i64.sub",
+        "local.set 8",
+        "end",
+        "br 0",
+        "end",
+        "end",
+        "local.get 7",
+        "i32.wrap_i64",
+        "return",
         "  )",
         "  (; median by rank selection: original never reordered ;)",
         "  (func $__arr_median (param i32) (result i32)",
