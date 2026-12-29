@@ -714,6 +714,30 @@ long paw_array_meanabs(PawArray *a) {
     }
     return (long)(int)((long)total / a->len);
 }
+long paw_array_maxabs(PawArray *a) {
+    /* maxabs(arr): maximum absolute value of an int[]
+     * (bool[] counts true as 1, false as 0), max(abs(x)).
+     * Empty and null panic like avg: no maximum exists.
+     * The original array is never reordered. Each element
+     * is widened to i64 before abs, so abs(INT_MIN) is
+     * 2147483648 in the i64 intermediate (computed in
+     * unsigned long so there is no signed overflow UB,
+     * identically to the wasm backend), and the result
+     * wraps in i32, so a lone INT_MIN gives INT_MIN back. */
+    paw_array_check_live(a, "maxabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: maxabs on empty array\n");
+        exit(1);
+    }
+    unsigned long best = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        if (ax > best) best = ax;
+    }
+    return (long)(int)best;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

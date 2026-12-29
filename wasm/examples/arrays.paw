@@ -1104,6 +1104,69 @@ fn meanabs_null() -> int {
     return meanabs(fresh);
 }
 
+
+fn maxabs_test() -> int {
+    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];
+    return maxabs(xs);
+}
+
+fn maxabs_all_same() -> int {
+    let xs: int[] = [-7, -7, -7];
+    return maxabs(xs);
+}
+
+fn maxabs_negative() -> int {
+    let xs: int[] = [-5, 3];
+    return maxabs(xs);
+}
+
+fn maxabs_bool() -> int {
+    let flags: bool[] = [false, true, false, true];
+    return maxabs(flags);
+}
+
+fn maxabs_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return maxabs(flags);
+}
+
+fn maxabs_single() -> int {
+    let xs: int[] = [-7];
+    return maxabs(xs);
+}
+
+fn maxabs_empty() -> int {
+    let xs: int[] = [];
+    return maxabs(xs);
+}
+
+fn maxabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return maxabs(xs);
+}
+
+fn maxabs_big_wrap() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return maxabs(xs);
+}
+
+fn maxabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return maxabs(xs);
+}
+
+fn maxabs_original() -> int {
+    let xs: int[] = [9, 1, 9, 1, 3];
+    let v: int = maxabs(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn maxabs_null() -> int {
+    let fresh: int[];
+    return maxabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1266,5 +1329,15 @@ fn main() -> int {
     print(meanabs_big_wrap());
     print(meanabs_int_min());
     print(meanabs_original());
+    print(maxabs_test());
+    print(maxabs_all_same());
+    print(maxabs_negative());
+    print(maxabs_bool());
+    print(maxabs_bool_same());
+    print(maxabs_single());
+    print(maxabs_big());
+    print(maxabs_big_wrap());
+    print(maxabs_int_min());
+    print(maxabs_original());
     return 0;
 }

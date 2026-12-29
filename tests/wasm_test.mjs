@@ -446,7 +446,9 @@ check("arrays main log matches x86-64 parity output", () => {
     "3", "7", "0", "-294967296", "1705032704",
     "-2147483648", "2391913", "5", "7", "5", "0",
     "1", "7", "1", "2000000000", "-2147483648",
-    "-2147483648", "491913"]);
+    "-2147483648", "491913", "9", "7", "5", "1", "1",
+    "7", "2000000000", "-2147483648", "-2147483648",
+    "991913"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -679,6 +681,20 @@ check("meanabs mean-of-absolute-values/same/negative/bool/single/trunc/big/wrap/
   assert.equal(arrays.ex.meanabs_original(), 491913);
   assert.throws(() => arrays.ex.meanabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.meanabs_null(), WebAssembly.RuntimeError);
+});
+check("maxabs maximum-absolute-value/same/negative/bool/single/big/wrap/int-min/orig, empty/null trap", () => {
+  assert.equal(arrays.ex.maxabs_test(), 9);
+  assert.equal(arrays.ex.maxabs_all_same(), 7);
+  assert.equal(arrays.ex.maxabs_negative(), 5);
+  assert.equal(arrays.ex.maxabs_bool(), 1);
+  assert.equal(arrays.ex.maxabs_bool_same(), 1);
+  assert.equal(arrays.ex.maxabs_single(), 7);
+  assert.equal(arrays.ex.maxabs_big(), 2000000000);
+  assert.equal(arrays.ex.maxabs_big_wrap(), -2147483648);
+  assert.equal(arrays.ex.maxabs_int_min(), -2147483648);
+  assert.equal(arrays.ex.maxabs_original(), 991913);
+  assert.throws(() => arrays.ex.maxabs_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.maxabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);
