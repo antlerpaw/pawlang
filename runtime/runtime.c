@@ -416,6 +416,16 @@ long paw_array_count_str(PawArray *a, const char *v) {
         if (paw_str_eq((const char *)a->data[i], v)) n++;
     return n;
 }
+long paw_array_sum(PawArray *a) {
+    /* sum(arr) builtin: total of an int[] (bool[] counts true
+     * as 1, false as 0, every element is one word). Empty is
+     * 0; a null array panics like count. */
+    paw_array_check_live(a, "sum");
+    long total = 0;
+    for (long i = 0; i < a->len; i++)
+        total += a->data[i];
+    return total;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

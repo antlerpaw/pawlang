@@ -76,6 +76,9 @@ fn main() -> int {
   `count(arr, value)` (returns `int`; number of matching
   elements, same equality as `contains`; empty is `0`,
   a null array panics),
+  `sum(arr)` (returns `int`; total of an `int[]`, and of a
+  `bool[]` counting `true` as `1`; empty is `0`, a null
+  array panics),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -94,12 +97,15 @@ fn main() -> int {
   -1, ta sama rownosc co contains; pusta daje -1, null panika.
   `count(arr, wartosc)` zwraca int: liczba trafien, ta sama
   rownosc co contains; pusta daje 0, null panika.
+  `sum(arr)` zwraca int: suma int[] (bool[] true=1);
+  pusta daje 0, null panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
   `contains(arr,v)->bool`;str=content;nested=identity;empty=false;null=panic/trap.
   `index_of(arr,v)->int` first|-1;eq=contains;empty=-1;null=panic/trap.
   `count(arr,v)->int` matches;eq=contains;empty=0;null=panic/trap.
+  `sum(arr)->int` int[] total;bool true=1;empty=0;null=panic/trap.
 
 ## Build and run
 
@@ -227,6 +233,8 @@ Checked, with a panic on violation:
   (`pawlang: panic: index_of on null array`; empty is `-1`),
   `count` on a null array
   (`pawlang: panic: count on null array`; empty is `0`),
+  `sum` on a null array
+  (`pawlang: panic: sum on null array`; empty is `0`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -284,14 +292,15 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
 in place with empty/single as no-ops, `contains` tests
 membership, `index_of` the first index or `-1` and `count`
 the number of matches (strings
-by content, nested by identity, empty false/-1/0);
+by content, nested by identity, empty false/-1/0) and `sum`
+the `int[]`/`bool[]` total (empty 0);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

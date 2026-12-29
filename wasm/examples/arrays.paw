@@ -6,7 +6,7 @@
 
 let g: int[];
 
-fn sum(xs: int[]) -> int {
+fn sum_all(xs: int[]) -> int {
     let total: int = 0;
     let i: int = 0;
     while (i < len(xs)) {
@@ -35,7 +35,7 @@ fn growth_sum(n: int) -> int {
         push(xs, i);
         i = i + 1;
     }
-    return sum(xs) * 1000 + len(xs);
+    return sum_all(xs) * 1000 + len(xs);
 }
 
 fn alias_test() -> int {
@@ -45,7 +45,7 @@ fn alias_test() -> int {
     push(b, 4);
     let same: int = 0;
     if (a == b) { same = 1; }
-    return sum(a) * 10 + same;
+    return sum_all(a) * 10 + same;
 }
 
 fn bool_test() -> int {
@@ -64,7 +64,7 @@ fn nested_test() -> int {
     // A literal inside an element expression must not clobber
     // the outer literal being built.
     let ys: int[] = [len([1, 2, 3]), 10, len(squares(4))];
-    return sum(ys);
+    return sum_all(ys);
 }
 
 fn get_at(i: int) -> int {
@@ -90,7 +90,7 @@ fn pop_test() -> int {
     push(xs, 40);
     print(pop(xs));
     print(pop(xs));
-    print(sum(xs));
+    print(sum_all(xs));
     return len(xs);
 }
 
@@ -108,7 +108,7 @@ fn pop_bool() -> int {
 fn pop_nested() -> int {
     let rows: int[][] = [[1, 2], [3, 4, 5]];
     let row: int[] = pop(rows);
-    return sum(row) * 10 + len(rows);
+    return sum_all(row) * 10 + len(rows);
 }
 
 fn pop_empty() -> int {
@@ -125,7 +125,7 @@ fn remove_test() -> int {
     let xs: int[] = [10, 20, 30, 40];
     print(remove(xs, 1));
     print(len(xs));
-    print(sum(xs));
+    print(sum_all(xs));
     return remove(xs, 0);
 }
 
@@ -143,7 +143,7 @@ fn remove_bool() -> int {
 fn remove_nested() -> int {
     let rows: int[][] = [[1, 2], [3, 4, 5], [6]];
     let row: int[] = remove(rows, 1);
-    return sum(row) * 10 + len(rows);
+    return sum_all(row) * 10 + len(rows);
 }
 
 fn remove_oob() -> int {
@@ -165,7 +165,7 @@ fn insert_test() -> int {
     let xs: int[] = [10, 30, 40];
     insert(xs, 1, 20);
     print(len(xs));
-    print(sum(xs));
+    print(sum_all(xs));
     insert(xs, 0, 5);
     insert(xs, len(xs), 50);
     return xs[0] * 1000 + xs[5] * 10 + len(xs);
@@ -187,7 +187,7 @@ fn insert_bool() -> int {
 fn insert_nested() -> int {
     let rows: int[][] = [[1], [3, 4]];
     insert(rows, 1, [2, 2]);
-    return sum(rows[1]) * 10 + len(rows);
+    return sum_all(rows[1]) * 10 + len(rows);
 }
 
 fn insert_growth() -> int {
@@ -237,7 +237,7 @@ fn reverse_bool() -> int {
 fn reverse_nested() -> int {
     let rows: int[][] = [[1], [2, 3]];
     reverse(rows);
-    return sum(rows[0]) * 10 + len(rows);
+    return sum_all(rows[0]) * 10 + len(rows);
 }
 
 fn reverse_empty_single() -> int {
@@ -371,17 +371,37 @@ fn count_null() -> int {
     return count(fresh, 7);
 }
 
+fn sum_test() -> int {
+    let xs: int[] = [10, -3, 20, 20];
+    return sum(xs);
+}
+
+fn sum_bool() -> int {
+    let flags: bool[] = [true, false, true, true];
+    return sum(flags);
+}
+
+fn sum_empty() -> int {
+    let xs: int[] = [];
+    return sum(xs);
+}
+
+fn sum_null() -> int {
+    let fresh: int[];
+    return sum(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
-    print(sum([5, 6, 7]));
-    print(sum(squares(10)));
+    print(sum_all([5, 6, 7]));
+    print(sum_all(squares(10)));
     print(growth_sum(100));
     print(alias_test());
     print(bool_test());
     print(nested_test());
     g = squares(5);
-    print(sum(g));
+    print(sum_all(g));
     print(get_at(2));
     print(pop_test());
     print(pop_string());
@@ -416,5 +436,8 @@ fn main() -> int {
     print(count_bool());
     print(count_nested());
     print(count_empty());
+    print(sum_test());
+    print(sum_bool());
+    print(sum_empty());
     return 0;
 }

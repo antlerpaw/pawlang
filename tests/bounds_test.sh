@@ -89,7 +89,8 @@ for spec in \
   "reverse_null|pawlang: panic: reverse on null array" \
   "contains_null|pawlang: panic: contains on null array" \
   "index_of_null|pawlang: panic: index_of on null array" \
-  "count_null|pawlang: panic: count on null array"
+  "count_null|pawlang: panic: count on null array" \
+  "sum_null|pawlang: panic: sum on null array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then
