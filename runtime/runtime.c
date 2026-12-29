@@ -890,6 +890,46 @@ long paw_array_medianabs(PawArray *a) {
     free(copy);
     return (long)(int)((lo + hi) / 2);
 }
+long paw_array_modeabs(PawArray *a) {
+    /* modeabs(arr): most frequent absolute value of an
+     * int[] (bool[] counts true as 1, false as 0), so -3
+     * and 3 count together and the result is the abs
+     * value itself. A tie resolves to the smallest abs
+     * value among the most frequent, like mode. The
+     * original array is never reordered. Each element is
+     * widened to i64 before abs, so abs(INT_MIN) is
+     * 2147483648 in the i64 intermediate (computed in
+     * unsigned long so there is no signed overflow UB,
+     * identically to the wasm backend) and the result
+     * wraps in i32, so a lone INT_MIN gives INT_MIN
+     * back. Empty and null panic like mode. */
+    paw_array_check_live(a, "modeabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: modeabs on empty array\n");
+        exit(1);
+    }
+    unsigned long best = 0;
+    long best_count = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        long count = 0;
+        for (long j = 0; j < a->len; j++) {
+            long y = a->data[j];
+            unsigned long ay = y < 0
+                ? (unsigned long)(-(y + 1)) + 1UL
+                : (unsigned long)y;
+            if (ay == ax) count++;
+        }
+        if (count > best_count ||
+            (count == best_count && ax < best)) {
+            best = ax;
+            best_count = count;
+        }
+    }
+    return (long)(int)best;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

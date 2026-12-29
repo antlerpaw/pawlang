@@ -1569,6 +1569,97 @@ fn medianabs_null() -> int {
     return medianabs(fresh);
 }
 
+fn modeabs_test() -> int {
+    let xs: int[] = [3, -3, 5, -5, 3];
+    return modeabs(xs);
+}
+
+fn modeabs_sign() -> int {
+    let xs: int[] = [-7, 7, -2, 2, 2];
+    return modeabs(xs);
+}
+
+fn modeabs_tie() -> int {
+    let xs: int[] = [5, -5, 2, -2, 9];
+    return modeabs(xs);
+}
+
+fn modeabs_tie_all() -> int {
+    let xs: int[] = [9, -4, 6];
+    return modeabs(xs);
+}
+
+fn modeabs_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return modeabs(flags);
+}
+
+fn modeabs_bool_false() -> int {
+    let flags: bool[] = [false, false, true];
+    return modeabs(flags);
+}
+
+fn modeabs_bool_tie() -> int {
+    let flags: bool[] = [true, false];
+    return modeabs(flags);
+}
+
+fn modeabs_single() -> int {
+    let xs: int[] = [-42];
+    return modeabs(xs);
+}
+
+fn modeabs_zero() -> int {
+    let xs: int[] = [0, 0, -1];
+    return modeabs(xs);
+}
+
+fn modeabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000, 1];
+    return modeabs(xs);
+}
+
+fn modeabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return modeabs(xs);
+}
+
+fn modeabs_int_min_pair() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return modeabs(xs);
+}
+
+fn modeabs_int_min_vs_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1, 2147483647, 2147483647];
+    return modeabs(xs);
+}
+
+fn modeabs_int_min_tie() -> int {
+    let xs: int[] = [-2147483647 - 1, 2147483647];
+    return modeabs(xs);
+}
+
+fn modeabs_int_min_wins() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1, 5];
+    return modeabs(xs);
+}
+
+fn modeabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = modeabs(xs);
+    return v * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn modeabs_empty() -> int {
+    let xs: int[] = [];
+    return modeabs(xs);
+}
+
+fn modeabs_null() -> int {
+    let fresh: int[];
+    return modeabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1807,5 +1898,21 @@ fn main() -> int {
     print(medianabs_int_min_pair());
     print(medianabs_int_min_zero());
     print(medianabs_original());
+    print(modeabs_test());
+    print(modeabs_sign());
+    print(modeabs_tie());
+    print(modeabs_tie_all());
+    print(modeabs_bool());
+    print(modeabs_bool_false());
+    print(modeabs_bool_tie());
+    print(modeabs_single());
+    print(modeabs_zero());
+    print(modeabs_big());
+    print(modeabs_int_min_single());
+    print(modeabs_int_min_pair());
+    print(modeabs_int_min_vs_int_max());
+    print(modeabs_int_min_tie());
+    print(modeabs_int_min_wins());
+    print(modeabs_original());
     return 0;
 }

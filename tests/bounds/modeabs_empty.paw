@@ -1,0 +1,6 @@
+fn main() -> int {
+    let xs: int[] = [];
+    print(modeabs(xs));
+    print("should-not-reach");
+    return 0;
+}

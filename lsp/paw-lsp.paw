@@ -225,6 +225,7 @@ fn builtin_doc(w: string) -> string {
     if (w == "argmaxabs") { return "argmaxabs(arr) -> int - first index of element with largest absolute value of int[] (bool[] true=1, false=0), ties keep first index, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648 wins over INT_MAX; empty and null panic"; }
     if (w == "argminabs") { return "argminabs(arr) -> int - first index of element with smallest absolute value of int[] (bool[] true=1, false=0), ties keep first index, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648 loses to 0 and INT_MAX wins over INT_MIN; empty and null panic"; }
     if (w == "medianabs") { return "medianabs(arr) -> int - median of absolute values of int[] (bool[] true=1, false=0), odd middle abs, even truncating mean of two middle abs values in i64, result wraps i32, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648; empty and null panic"; }
+    if (w == "modeabs") { return "modeabs(arr) -> int - most frequent absolute value of int[] (bool[] true=1, false=0), -3 and 3 count together, result is the abs value, ties go to smallest abs, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648 and result wraps i32; empty and null panic"; }
     if (w == "char_at") { return "char_at(s: string, i: int) -> int - byte at index"; }
     if (w == "substr") { return "substr(s: string, start: int, len: int) -> string"; }
     if (w == "chr") { return "chr(c: int) -> string - one-byte string"; }
@@ -479,7 +480,7 @@ fn completion_items(text: string) -> string {
     let count: int = 0;
     let words: string[] = ["fn", "let", "if", "else", "while", "return",
         "true", "false", "int", "string", "bool", "void",
-        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs",
+        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs",
         "char_at",
         "substr", "chr", "int_to_str", "str_to_int", "read_file",
         "write_file", "read_line", "read_bytes", "stdin_eof",

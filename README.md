@@ -227,6 +227,21 @@ fn main() -> int {
   give `INT_MIN` back, `[INT_MIN, 0]` gives
   `1073741824`); empty and null arrays panic, like
   `median`),
+  `modeabs(arr)` (returns `int`; most frequent
+  absolute value of an `int[]`, and of a `bool[]`
+  counting `true` as `1` and `false` as `0`, so `-3`
+  and `3` count together and the result is the
+  absolute value itself; a tie resolves to the
+  smallest absolute value among the most frequent,
+  like `mode`; the original array is not reordered;
+  each element is widened to `i64` before `abs`, so
+  `abs(INT_MIN)` is `2147483648` in the `i64`
+  intermediate, identically on native and wasm, and
+  the result wraps in `i32` (a lone `INT_MIN` gives
+  `INT_MIN` back, and `[INT_MIN, INT_MAX]` gives
+  `INT_MAX` because `2147483647` is the smaller
+  absolute value); empty and null arrays panic, like
+  `mode`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -366,6 +381,18 @@ fn main() -> int {
   w i64, wynik zawija sie w i32 (sam INT_MIN i
   [INT_MIN, INT_MIN] daja INT_MIN, [INT_MIN, 0] daje
   1073741824); pusta i null panika, jak median.
+  `modeabs(arr)` zwraca int: najczestsza wartosc
+  bezwzgledna int[] (bool[] true=1, false=0), wiec -3
+  i 3 licza sie razem, a wynik to sama wartosc
+  bezwzgledna; remis wygrywa najmniejsza wartosc
+  bezwzgledna sposrod najczestszych, jak mode;
+  oryginal bez zmian kolejnosci; element poszerzany
+  do i64 przed abs, wiec abs(INT_MIN)=2147483648 w
+  posrednim i64, tak samo native i wasm, wynik zawija
+  sie w i32 (sam INT_MIN daje INT_MIN, a
+  [INT_MIN, INT_MAX] daje INT_MAX, bo 2147483647 jest
+  mniejsza wartoscia bezwzgledna); pusta i null
+  panika, jak mode.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -394,6 +421,7 @@ fn main() -> int {
   `argmaxabs(arr)->int` first index of largest abs(x);tie=first;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648 wins over INT_MAX;empty|null=panic/trap.
   `argminabs(arr)->int` first index of smallest abs(x);tie=first;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648 loses to 0, INT_MAX wins over INT_MIN;empty|null=panic/trap.
   `medianabs(arr)->int` median of abs(x);odd=middle abs;even=trunc mean of 2 middle abs in i64;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN]=INT_MIN, [INT_MIN,INT_MIN]=INT_MIN, [INT_MIN,0]=1073741824);empty|null=panic/trap.
+  `modeabs(arr)->int` most frequent abs(x);-3+3 count together;result=abs value;tie=smallest abs;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN]=INT_MIN, [INT_MIN,INT_MAX]=INT_MAX);empty|null=panic/trap.
 
 ## Build and run
 
@@ -578,6 +606,9 @@ Checked, with a panic on violation:
   `medianabs` on a null or empty array
   (`pawlang: panic: medianabs on null array` /
   `pawlang: panic: medianabs on empty array`),
+  `modeabs` on a null or empty array
+  (`pawlang: panic: modeabs on null array` /
+  `pawlang: panic: modeabs on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -635,7 +666,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -717,7 +748,16 @@ before `abs`, so `abs(INT_MIN)` is `2147483648`
 there and the result wraps in `i32`, so a lone
 `INT_MIN` and `[INT_MIN, INT_MIN]` give `INT_MIN`
 back and `[INT_MIN, 0]` gives `1073741824`, without
-reordering the original, empty traps);
+reordering the original, empty traps) and
+`modeabs` the most frequent absolute value (so `-3`
+and `3` count together, the result is the absolute
+value itself, ties go to the smallest absolute
+value, each element widened to `i64` before `abs`,
+so `abs(INT_MIN)` is `2147483648` there and the
+result wraps in `i32`, so a lone `INT_MIN` gives
+`INT_MIN` back and `[INT_MIN, INT_MAX]` gives
+`INT_MAX`, without reordering the original, empty
+traps);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
