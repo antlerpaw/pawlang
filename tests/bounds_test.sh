@@ -130,7 +130,9 @@ for spec in \
   "medianabs_null|pawlang: panic: medianabs on null array" \
   "medianabs_empty|pawlang: panic: medianabs on empty array" \
   "modeabs_null|pawlang: panic: modeabs on null array" \
-  "modeabs_empty|pawlang: panic: modeabs on empty array"
+  "modeabs_empty|pawlang: panic: modeabs on empty array" \
+  "rangeabs_null|pawlang: panic: rangeabs on null array" \
+  "rangeabs_empty|pawlang: panic: rangeabs on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

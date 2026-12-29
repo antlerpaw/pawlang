@@ -1660,6 +1660,97 @@ fn modeabs_null() -> int {
     return modeabs(fresh);
 }
 
+fn rangeabs_test() -> int {
+    let xs: int[] = [3, -5, 2];
+    return rangeabs(xs);
+}
+
+fn rangeabs_sign() -> int {
+    let xs: int[] = [-7, 7, -2];
+    return rangeabs(xs);
+}
+
+fn rangeabs_same_abs() -> int {
+    let xs: int[] = [-4, 4, -4];
+    return rangeabs(xs);
+}
+
+fn rangeabs_negative() -> int {
+    let xs: int[] = [-9, -2, -5];
+    return rangeabs(xs);
+}
+
+fn rangeabs_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return rangeabs(flags);
+}
+
+fn rangeabs_bool_true() -> int {
+    let flags: bool[] = [true, true];
+    return rangeabs(flags);
+}
+
+fn rangeabs_bool_false() -> int {
+    let flags: bool[] = [false, false];
+    return rangeabs(flags);
+}
+
+fn rangeabs_single() -> int {
+    let xs: int[] = [-42];
+    return rangeabs(xs);
+}
+
+fn rangeabs_zero() -> int {
+    let xs: int[] = [0, 0, -1];
+    return rangeabs(xs);
+}
+
+fn rangeabs_big() -> int {
+    let xs: int[] = [2000000000, -1];
+    return rangeabs(xs);
+}
+
+fn rangeabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return rangeabs(xs);
+}
+
+fn rangeabs_int_min_pair() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return rangeabs(xs);
+}
+
+fn rangeabs_int_min_zero() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return rangeabs(xs);
+}
+
+fn rangeabs_int_min_vs_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1, 2147483647];
+    return rangeabs(xs);
+}
+
+fn rangeabs_int_min_one() -> int {
+    let xs: int[] = [-2147483647 - 1, 1];
+    return rangeabs(xs);
+}
+
+fn rangeabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = rangeabs(xs);
+    return v * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn rangeabs_empty() -> int {
+    let xs: int[] = [];
+    return rangeabs(xs);
+}
+
+fn rangeabs_null() -> int {
+    let fresh: int[];
+    return rangeabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1914,5 +2005,21 @@ fn main() -> int {
     print(modeabs_int_min_tie());
     print(modeabs_int_min_wins());
     print(modeabs_original());
+    print(rangeabs_test());
+    print(rangeabs_sign());
+    print(rangeabs_same_abs());
+    print(rangeabs_negative());
+    print(rangeabs_bool());
+    print(rangeabs_bool_true());
+    print(rangeabs_bool_false());
+    print(rangeabs_single());
+    print(rangeabs_zero());
+    print(rangeabs_big());
+    print(rangeabs_int_min_single());
+    print(rangeabs_int_min_pair());
+    print(rangeabs_int_min_zero());
+    print(rangeabs_int_min_vs_int_max());
+    print(rangeabs_int_min_one());
+    print(rangeabs_original());
     return 0;
 }

@@ -459,7 +459,10 @@ check("arrays main log matches x86-64 parity output", () => {
     "-2147483648", "1073741824", "2029920",
     "3", "2", "2", "4", "1", "0", "0", "42", "0",
     "2000000000", "-2147483648", "-2147483648",
-    "2147483647", "2147483647", "-2147483648", "297053"]);
+    "2147483647", "2147483647", "-2147483648", "297053",
+    "3", "5", "0", "7", "1", "0", "0", "0", "1",
+    "1999999999", "0", "0", "-2147483648", "1",
+    "2147483647", "197053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -816,6 +819,26 @@ check("modeabs basic/sign-merged/tie-smallest/tie-all/bool/bool-false/bool-tie/s
   assert.equal(arrays.ex.modeabs_original(), 297053);
   assert.throws(() => arrays.ex.modeabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.modeabs_null(), WebAssembly.RuntimeError);
+});
+check("rangeabs basic/sign/same-abs/negative/bool/bool-true/bool-false/single/zero/big/int-min-single/int-min-pair/int-min-zero-wrap/int-min-vs-int-max/int-min-one/orig, empty/null trap", () => {
+  assert.equal(arrays.ex.rangeabs_test(), 3);
+  assert.equal(arrays.ex.rangeabs_sign(), 5);
+  assert.equal(arrays.ex.rangeabs_same_abs(), 0);
+  assert.equal(arrays.ex.rangeabs_negative(), 7);
+  assert.equal(arrays.ex.rangeabs_bool(), 1);
+  assert.equal(arrays.ex.rangeabs_bool_true(), 0);
+  assert.equal(arrays.ex.rangeabs_bool_false(), 0);
+  assert.equal(arrays.ex.rangeabs_single(), 0);
+  assert.equal(arrays.ex.rangeabs_zero(), 1);
+  assert.equal(arrays.ex.rangeabs_big(), 1999999999);
+  assert.equal(arrays.ex.rangeabs_int_min_single(), 0);
+  assert.equal(arrays.ex.rangeabs_int_min_pair(), 0);
+  assert.equal(arrays.ex.rangeabs_int_min_zero(), -2147483648);
+  assert.equal(arrays.ex.rangeabs_int_min_vs_int_max(), 1);
+  assert.equal(arrays.ex.rangeabs_int_min_one(), 2147483647);
+  assert.equal(arrays.ex.rangeabs_original(), 197053);
+  assert.throws(() => arrays.ex.rangeabs_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.rangeabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

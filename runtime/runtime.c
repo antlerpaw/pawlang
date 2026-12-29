@@ -930,6 +930,34 @@ long paw_array_modeabs(PawArray *a) {
     }
     return (long)(int)best;
 }
+long paw_array_rangeabs(PawArray *a) {
+    /* rangeabs(arr): max absolute value minus min absolute
+     * value of an int[] (bool[] counts true as 1, false as
+     * 0), like range over abs(x). The original array is
+     * never reordered. Each element is widened to i64
+     * before abs, so abs(INT_MIN) is 2147483648 in the i64
+     * intermediate (computed in unsigned long so there is
+     * no signed overflow UB, identically to the wasm
+     * backend) and the difference wraps in i32, so
+     * [INT_MIN, 0] gives INT_MIN back and
+     * [INT_MIN, INT_MAX] gives 1. A single element gives
+     * 0. Empty and null panic like range. */
+    paw_array_check_live(a, "rangeabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: rangeabs on empty array\n");
+        exit(1);
+    }
+    unsigned long lo = 0;
+    unsigned long hi = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        if (i == 0 || ax < lo) lo = ax;
+        if (i == 0 || ax > hi) hi = ax;
+    }
+    return (long)(int)(hi - lo);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
