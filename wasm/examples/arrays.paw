@@ -2568,6 +2568,77 @@ fn midrangeabs_null() -> int {
     return midrangeabs(fresh);
 }
 
+fn meandevabs_test() -> int {
+    let xs: int[] = [0, -4, 4, 8];
+    return meandevabs(xs);
+}
+
+fn meandevabs_sign() -> int {
+    let xs: int[] = [-3, 4];
+    return meandevabs(xs);
+}
+
+fn meandevabs_positive() -> int {
+    let xs: int[] = [3, 4];
+    return meandevabs(xs);
+}
+
+fn meandevabs_negative() -> int {
+    let xs: int[] = [-1, -2, -3, -4];
+    return meandevabs(xs);
+}
+
+fn meandevabs_bool() -> int {
+    let flags: bool[] = [true, false];
+    return meandevabs(flags);
+}
+
+fn meandevabs_bool_same() -> int {
+    let flags: bool[] = [true, true];
+    return meandevabs(flags);
+}
+
+fn meandevabs_single() -> int {
+    let xs: int[] = [-5];
+    return meandevabs(xs);
+}
+
+fn meandevabs_zero() -> int {
+    let xs: int[] = [0, 0];
+    return meandevabs(xs);
+}
+
+fn meandevabs_int_max() -> int {
+    let xs: int[] = [2147483647, 0];
+    return meandevabs(xs);
+}
+
+fn meandevabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return meandevabs(xs);
+}
+
+fn meandevabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return meandevabs(xs);
+}
+
+fn meandevabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = meandevabs(xs);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn meandevabs_empty() -> int {
+    let xs: int[] = [];
+    return meandevabs(xs);
+}
+
+fn meandevabs_null() -> int {
+    let fresh: int[];
+    return meandevabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2946,5 +3017,17 @@ fn main() -> int {
     print(midrangeabs_int_min());
     print(midrangeabs_int_min_single());
     print(midrangeabs_original());
+    print(meandevabs_test());
+    print(meandevabs_sign());
+    print(meandevabs_positive());
+    print(meandevabs_negative());
+    print(meandevabs_bool());
+    print(meandevabs_bool_same());
+    print(meandevabs_single());
+    print(meandevabs_zero());
+    print(meandevabs_int_max());
+    print(meandevabs_int_min());
+    print(meandevabs_int_min_single());
+    print(meandevabs_original());
     return 0;
 }

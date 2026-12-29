@@ -514,6 +514,7 @@ static const Builtin builtins[] = {
     { "rmsabs", "n", 1, "paw_array_rmsabs" },
     { "sumsqabs", "n", 1, "paw_array_sumsqabs" },
     { "midrangeabs", "n", 1, "paw_array_midrangeabs" },
+    { "meandevabs", "n", 1, "paw_array_meandevabs" },
     { "arg_count", "", 1, "paw_arg_count" },
     { "arg", "i", 2, "paw_arg" },
     { "read_line", "", 2, "paw_read_line" },

@@ -1267,6 +1267,56 @@ long paw_array_midrangeabs(PawArray *a) {
     }
     return (long)(int)((lo + hi) / 2);
 }
+long paw_array_meandevabs(PawArray *a) {
+    /* meandevabs(arr): mean absolute deviation of the
+     * absolute values of an int[] (bool[] counts true as
+     * 1, false as 0). First meanabs is kept in i64:
+     * trunc(sum(abs(x))/n), exactly like meanabs except
+     * the mean is not wrapped in i32 before the second
+     * pass. Then the result is
+     * trunc(sum(|abs(x) - meanabs|)/n), so
+     * meandevabs([0, 4])=2 (meanabs 2, deviations 2 and
+     * 2), meandevabs([0, -4, 4, 8])=2,
+     * meandevabs([-3, 4])=0 (meanabs 3, deviations 0 and
+     * 1), meandevabs([3, 4])=0, meandevabs([-5])=0,
+     * meandevabs([0, 0])=0 and a mixed bool[] is 0 while
+     * [true, true] is 0. The original array is never
+     * reordered. Each element is widened to i64 before
+     * abs, so abs(INT_MIN)=2147483648 in the i64
+     * intermediate (computed in unsigned long so there is
+     * no signed overflow UB, identically to the wasm
+     * backend); both sums wrap in i64 and are read back
+     * as signed i64 before dividing truncating toward
+     * zero, exactly like meanabs and the wasm i64.div_s,
+     * and the result wraps in i32, so
+     * meandevabs([INT_MIN])=0 (meanabs 2147483648 in i64,
+     * deviation 0), meandevabs([INT_MAX, 0])=1073741823
+     * and meandevabs([INT_MIN, 0])=1073741824. Empty and
+     * null panic like meanabs. */
+    paw_array_check_live(a, "meandevabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: meandevabs on empty array\n");
+        exit(1);
+    }
+    unsigned long total = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        total += ax;
+    }
+    long mean = (long)total / a->len;
+    unsigned long dev_total = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        unsigned long diff = ax - (unsigned long)mean;
+        if ((long)diff < 0) diff = 0UL - diff;
+        dev_total += diff;
+    }
+    return (long)(int)((long)dev_total / a->len);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

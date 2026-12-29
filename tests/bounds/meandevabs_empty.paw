@@ -1,0 +1,6 @@
+fn main() -> int {
+    let xs: int[] = [];
+    print(meandevabs(xs));
+    print("should-not-reach");
+    return 0;
+}
