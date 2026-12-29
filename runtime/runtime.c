@@ -1234,6 +1234,39 @@ long paw_array_sumsqabs(PawArray *a) {
     }
     return (long)(int)total;
 }
+long paw_array_midrangeabs(PawArray *a) {
+    /* midrangeabs(arr): midrange of the absolute values of
+     * an int[] (bool[] counts true as 1, false as 0),
+     * (min(abs(x)) + max(abs(x))) / 2 truncating toward
+     * zero, so midrangeabs([-3, 4])=3 (ax 3 and 4),
+     * midrangeabs([3, 4])=3, midrangeabs([-5])=5,
+     * midrangeabs([0, 0])=0 and a mixed bool[] is 0 while
+     * [true, true] is 1. The original array is never
+     * reordered. Each element is widened to i64 before
+     * abs, so abs(INT_MIN)=2147483648 in the i64
+     * intermediate (computed in unsigned long so there is
+     * no signed overflow UB, identically to the wasm
+     * backend) and the result wraps in i32, so
+     * midrangeabs([INT_MIN])=INT_MIN,
+     * midrangeabs([INT_MAX, 0])=1073741823 and
+     * midrangeabs([INT_MIN, 0])=1073741824. Empty and
+     * null panic like rangeabs. */
+    paw_array_check_live(a, "midrangeabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: midrangeabs on empty array\n");
+        exit(1);
+    }
+    unsigned long lo = 0;
+    unsigned long hi = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        if (i == 0 || ax < lo) lo = ax;
+        if (i == 0 || ax > hi) hi = ax;
+    }
+    return (long)(int)((lo + hi) / 2);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

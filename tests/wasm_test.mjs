@@ -472,7 +472,9 @@ check("arrays main log matches x86-64 parity output", () => {
     "0", "1", "1", "1", "1", "-1", "0", "1", "-1", "0", "-1", "1", "97053",
     "2", "2", "2", "2", "2", "-1", "0", "3", "-1", "2", "-1", "2", "297053",
     "96", "25", "25", "30", "2", "3", "25", "0", "0", "-659554304",
-    "1", "0", "0", "4397053"]);
+    "1", "0", "0", "4397053",
+    "4", "3", "3", "2", "0", "1", "5", "0", "1073741823",
+    "1073741824", "-2147483648", "497053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -1013,6 +1015,22 @@ check("sumsqabs basic/sign/positive/negative/bool/bool-same/single/zero/empty/bi
   assert.equal(arrays.ex.sumsqabs_int_min_single(), 0);
   assert.equal(arrays.ex.sumsqabs_original(), 4397053);
   assert.throws(() => arrays.ex.sumsqabs_null(), WebAssembly.RuntimeError);
+});
+check("midrangeabs basic/sign/positive/negative/bool/bool-same/single/zero/int-max/int-min/int-min-single/orig, empty/null trap", () => {
+  assert.equal(arrays.ex.midrangeabs_test(), 4);
+  assert.equal(arrays.ex.midrangeabs_sign(), 3);
+  assert.equal(arrays.ex.midrangeabs_positive(), 3);
+  assert.equal(arrays.ex.midrangeabs_negative(), 2);
+  assert.equal(arrays.ex.midrangeabs_bool(), 0);
+  assert.equal(arrays.ex.midrangeabs_bool_same(), 1);
+  assert.equal(arrays.ex.midrangeabs_single(), 5);
+  assert.equal(arrays.ex.midrangeabs_zero(), 0);
+  assert.equal(arrays.ex.midrangeabs_int_max(), 1073741823);
+  assert.equal(arrays.ex.midrangeabs_int_min(), 1073741824);
+  assert.equal(arrays.ex.midrangeabs_int_min_single(), -2147483648);
+  assert.equal(arrays.ex.midrangeabs_original(), 497053);
+  assert.throws(() => arrays.ex.midrangeabs_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.midrangeabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

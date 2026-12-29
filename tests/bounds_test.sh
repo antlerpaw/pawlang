@@ -145,7 +145,9 @@ for spec in \
   "stddevabs_empty|pawlang: panic: stddevabs on empty array" \
   "rmsabs_null|pawlang: panic: rmsabs on null array" \
   "rmsabs_empty|pawlang: panic: rmsabs on empty array" \
-  "sumsqabs_null|pawlang: panic: sumsqabs on null array"
+  "sumsqabs_null|pawlang: panic: sumsqabs on null array" \
+  "midrangeabs_null|pawlang: panic: midrangeabs on null array" \
+  "midrangeabs_empty|pawlang: panic: midrangeabs on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

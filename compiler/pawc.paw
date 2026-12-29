@@ -625,6 +625,7 @@ fn init_builtins() -> void {
     builtin("stddevabs", "n", 1, "paw_array_stddevabs");
     builtin("rmsabs", "n", 1, "paw_array_rmsabs");
     builtin("sumsqabs", "n", 1, "paw_array_sumsqabs");
+    builtin("midrangeabs", "n", 1, "paw_array_midrangeabs");
     builtin("arg_count", "", 1, "paw_arg_count");
     builtin("arg", "i", 2, "paw_arg");
     builtin("read_line", "", 2, "paw_read_line");

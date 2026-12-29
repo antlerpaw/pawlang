@@ -2497,6 +2497,77 @@ fn sumsqabs_null() -> int {
     return sumsqabs(fresh);
 }
 
+fn midrangeabs_test() -> int {
+    let xs: int[] = [0, -4, 4, 8];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_sign() -> int {
+    let xs: int[] = [-3, 4];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_positive() -> int {
+    let xs: int[] = [3, 4];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_negative() -> int {
+    let xs: int[] = [-1, -2, -3, -4];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_bool() -> int {
+    let flags: bool[] = [true, false];
+    return midrangeabs(flags);
+}
+
+fn midrangeabs_bool_same() -> int {
+    let flags: bool[] = [true, true];
+    return midrangeabs(flags);
+}
+
+fn midrangeabs_single() -> int {
+    let xs: int[] = [-5];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_zero() -> int {
+    let xs: int[] = [0, 0];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_int_max() -> int {
+    let xs: int[] = [2147483647, 0];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = midrangeabs(xs);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn midrangeabs_empty() -> int {
+    let xs: int[] = [];
+    return midrangeabs(xs);
+}
+
+fn midrangeabs_null() -> int {
+    let fresh: int[];
+    return midrangeabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2863,5 +2934,17 @@ fn main() -> int {
     print(sumsqabs_int_min());
     print(sumsqabs_int_min_single());
     print(sumsqabs_original());
+    print(midrangeabs_test());
+    print(midrangeabs_sign());
+    print(midrangeabs_positive());
+    print(midrangeabs_negative());
+    print(midrangeabs_bool());
+    print(midrangeabs_bool_same());
+    print(midrangeabs_single());
+    print(midrangeabs_zero());
+    print(midrangeabs_int_max());
+    print(midrangeabs_int_min());
+    print(midrangeabs_int_min_single());
+    print(midrangeabs_original());
     return 0;
 }
