@@ -1,0 +1,6 @@
+fn main() -> int {
+    let xs: int[] = [];
+    print(variance(xs));
+    print("should-not-reach");
+    return 0;
+}

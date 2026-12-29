@@ -746,6 +746,58 @@ fn unique_null() -> int {
     return unique(fresh);
 }
 
+fn variance_test() -> int {
+    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];
+    return variance(xs);
+}
+
+fn variance_all_same() -> int {
+    let xs: int[] = [7, 7, 7];
+    return variance(xs);
+}
+
+fn variance_negative() -> int {
+    let xs: int[] = [-5, 5];
+    return variance(xs);
+}
+
+fn variance_bool() -> int {
+    let flags: bool[] = [false, true, false, true];
+    return variance(flags);
+}
+
+fn variance_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return variance(flags);
+}
+
+fn variance_single() -> int {
+    let xs: int[] = [-7];
+    return variance(xs);
+}
+
+fn variance_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return variance(xs);
+}
+
+fn variance_original() -> int {
+    let xs: int[] = [5, 1, 5, 1, 3];
+    let v: int = variance(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn variance_empty() -> int {
+    let xs: int[] = [];
+    return variance(xs);
+}
+
+fn variance_null() -> int {
+    let fresh: int[];
+    return variance(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -849,5 +901,13 @@ fn main() -> int {
     print(unique_single());
     print(unique_empty());
     print(unique_original());
+    print(variance_test());
+    print(variance_all_same());
+    print(variance_negative());
+    print(variance_bool());
+    print(variance_bool_same());
+    print(variance_single());
+    print(variance_big());
+    print(variance_original());
     return 0;
 }

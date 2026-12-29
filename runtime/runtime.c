@@ -570,6 +570,32 @@ long paw_array_unique(PawArray *a) {
     }
     return count;
 }
+long paw_array_variance(PawArray *a) {
+    /* variance(arr) builtin: population variance of an
+     * int[] (bool[] counts true as 1, false as 0), exact
+     * formula (n*sum(x*x) - sum(x)^2) / (n*n), division
+     * truncating toward zero. The original array is never
+     * reordered. Empty and null panic like avg. All i64
+     * intermediates wrap identically to the wasm backend:
+     * compute in unsigned long and cast back, so there is
+     * no signed overflow UB, and the result wraps in i32. */
+    paw_array_check_live(a, "variance");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: variance on empty array\n");
+        exit(1);
+    }
+    unsigned long n = (unsigned long)a->len;
+    unsigned long sum = 0;
+    unsigned long sumsq = 0;
+    for (long i = 0; i < a->len; i++) {
+        unsigned long x = (unsigned long)a->data[i];
+        sum += x;
+        sumsq += x * x;
+    }
+    long numerator = (long)(n * sumsq - sum * sum);
+    long denominator = (long)(n * n);
+    return (long)(int)(numerator / denominator);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

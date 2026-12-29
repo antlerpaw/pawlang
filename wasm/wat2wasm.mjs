@@ -115,6 +115,9 @@ const OPS = {
   "i32.load8_u": [0x2d, 0, 0], "i32.store8": [0x3a, 0, 0],
   "i32.lt_u": [0x49], "i32.gt_u": [0x4b],
   "i32.le_u": [0x4d], "i32.ge_u": [0x4f],
+  "i64.add": [0x7c], "i64.sub": [0x7d], "i64.mul": [0x7e],
+  "i64.div_s": [0x7f],
+  "i32.wrap_i64": [0xa7], "i64.extend_i32_s": [0xac],
 };
 
 const mod = parse(tokenize(readFileSync(input, "utf8")));
@@ -208,8 +211,9 @@ for (const field of mod.slice(1)) {
         // block/loop/if in the body is a block type, not a header
       } else if (!inBody && Array.isArray(item) && item[0] === "local") {
         for (const t of item.slice(1)) {
-          if (t !== "i32") throw new Error("only i32 locals supported");
-          locals.push(0x7f);
+          if (t === "i32") locals.push(0x7f);
+          else if (t === "i64") locals.push(0x7e);
+          else throw new Error("only i32/i64 locals supported");
         }
       } else { inBody = true; body.push(item); }
     }
@@ -263,13 +267,21 @@ function encodeBody(fn) {
       out.push(item === "global.get" ? 0x23 : 0x24, ...uleb(globalIndexByName.get(gname)));
     } else if (item === "i32.const") {
       out.push(0x41, ...sleb(parseInt(items[i++], 10)));
+    } else if (item === "i64.const") {
+      out.push(0x42, ...sleb(parseInt(items[i++], 10)));
     } else if (OPS[item]) out.push(...OPS[item]);
     else throw new Error("unsupported instruction: " + item);
   }
   out.push(0x0b); // end func
-  // Local declarations: run-length groups of i32.
-  const localDecls = fn.locals.length ? [[...uleb(fn.locals.length), 0x7f]] : [];
-  const body = [...vec(localDecls), ...out];
+  // Local declarations: run-length groups by type (i32/i64).
+  const localDecls = [];
+  for (const t of fn.locals) {
+    const last = localDecls[localDecls.length - 1];
+    if (last && last.type === t) last.count++;
+    else localDecls.push({ count: 1, type: t });
+  }
+  const localDeclBytes = localDecls.map((g) => [...uleb(g.count), g.type]);
+  const body = [...vec(localDeclBytes), ...out];
   return [...uleb(body.length), ...body];
 }
 
