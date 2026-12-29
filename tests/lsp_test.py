@@ -78,7 +78,7 @@ send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
                  "position": {"line": 6, "character": 4}}})
 r = recv()
 labels = [i["label"] for i in r["result"]]
-for want in ("fn", "say", "spawn", "write_stderr", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "fib", "main"):
+for want in ("fn", "say", "spawn", "write_stderr", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "productabs", "fib", "main"):
     assert want in labels, (want, labels)
 
 # didChange to a clean doc clears diagnostics
@@ -394,6 +394,25 @@ send({"jsonrpc": "2.0", "id": 26, "method": "textDocument/hover",
 r = recv()
 assert "rangeabs(arr) -> int" in r["result"]["contents"]["value"], r
 assert "max absolute value minus min absolute value" in r["result"]["contents"]["value"], r
+
+# hover over productabs builtin, completion already checked above
+productabs_doc = ("fn main() -> int {\n"
+               "    let xs: int[] = [-2, 3];\n"
+               "    print(productabs(xs));\n"
+               "    return 0;\n"
+               "}\n")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 20},
+                 "contentChanges": [{"text": productabs_doc}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+send({"jsonrpc": "2.0", "id": 27, "method": "textDocument/hover",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 2, "character": 11}}})
+r = recv()
+assert "productabs(arr) -> int" in r["result"]["contents"]["value"], r
+assert "product of absolute values" in r["result"]["contents"]["value"], r
+assert "empty 1" in r["result"]["contents"]["value"], r
 
 send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
 r = recv()

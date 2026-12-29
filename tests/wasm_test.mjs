@@ -462,7 +462,10 @@ check("arrays main log matches x86-64 parity output", () => {
     "2147483647", "2147483647", "-2147483648", "297053",
     "3", "5", "0", "7", "1", "0", "0", "0", "1",
     "1999999999", "0", "0", "-2147483648", "1",
-    "2147483647", "197053"]);
+    "2147483647", "197053",
+    "24", "6", "24", "1", "0", "1", "42", "0",
+    "2000000000", "0", "1410065408", "-2147483648", "0",
+    "-2147483648", "0", "4497053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -839,6 +842,25 @@ check("rangeabs basic/sign/same-abs/negative/bool/bool-true/bool-false/single/ze
   assert.equal(arrays.ex.rangeabs_original(), 197053);
   assert.throws(() => arrays.ex.rangeabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.rangeabs_null(), WebAssembly.RuntimeError);
+});
+check("productabs basic/sign/negative/bool/bool-false/empty/single/zero/big/wrap/wrap-negative/int-min-single-wrap/int-min-pair/int-min-one/int-min-two/orig, null trap", () => {
+  assert.equal(arrays.ex.productabs_test(), 24);
+  assert.equal(arrays.ex.productabs_sign(), 6);
+  assert.equal(arrays.ex.productabs_negative(), 24);
+  assert.equal(arrays.ex.productabs_bool(), 1);
+  assert.equal(arrays.ex.productabs_bool_false(), 0);
+  assert.equal(arrays.ex.productabs_empty(), 1);
+  assert.equal(arrays.ex.productabs_single(), 42);
+  assert.equal(arrays.ex.productabs_zero(), 0);
+  assert.equal(arrays.ex.productabs_big(), 2000000000);
+  assert.equal(arrays.ex.productabs_wrap(), 0);
+  assert.equal(arrays.ex.productabs_wrap_negative(), 1410065408);
+  assert.equal(arrays.ex.productabs_int_min_single(), -2147483648);
+  assert.equal(arrays.ex.productabs_int_min_pair(), 0);
+  assert.equal(arrays.ex.productabs_int_min_one(), -2147483648);
+  assert.equal(arrays.ex.productabs_int_min_two(), 0);
+  assert.equal(arrays.ex.productabs_original(), 4497053);
+  assert.throws(() => arrays.ex.productabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

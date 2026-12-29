@@ -615,6 +615,7 @@ fn init_builtins() -> void {
     builtin("medianabs", "n", 1, "paw_array_medianabs");
     builtin("modeabs", "n", 1, "paw_array_modeabs");
     builtin("rangeabs", "n", 1, "paw_array_rangeabs");
+    builtin("productabs", "n", 1, "paw_array_productabs");
     builtin("arg_count", "", 1, "paw_arg_count");
     builtin("arg", "i", 2, "paw_arg");
     builtin("read_line", "", 2, "paw_read_line");

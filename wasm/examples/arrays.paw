@@ -1751,6 +1751,92 @@ fn rangeabs_null() -> int {
     return rangeabs(fresh);
 }
 
+fn productabs_test() -> int {
+    let xs: int[] = [2, -3, 4];
+    return productabs(xs);
+}
+
+fn productabs_sign() -> int {
+    let xs: int[] = [-2, 3];
+    return productabs(xs);
+}
+
+fn productabs_negative() -> int {
+    let xs: int[] = [-2, -3, -4];
+    return productabs(xs);
+}
+
+fn productabs_bool() -> int {
+    let flags: bool[] = [true, true];
+    return productabs(flags);
+}
+
+fn productabs_bool_false() -> int {
+    let flags: bool[] = [true, false];
+    return productabs(flags);
+}
+
+fn productabs_empty() -> int {
+    let xs: int[] = [];
+    return productabs(xs);
+}
+
+fn productabs_single() -> int {
+    let xs: int[] = [-42];
+    return productabs(xs);
+}
+
+fn productabs_zero() -> int {
+    let xs: int[] = [0, -5];
+    return productabs(xs);
+}
+
+fn productabs_big() -> int {
+    let xs: int[] = [2000000000, -1];
+    return productabs(xs);
+}
+
+fn productabs_wrap() -> int {
+    let xs: int[] = [65536, 65536];
+    return productabs(xs);
+}
+
+fn productabs_wrap_negative() -> int {
+    let xs: int[] = [-100000, 100000];
+    return productabs(xs);
+}
+
+fn productabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return productabs(xs);
+}
+
+fn productabs_int_min_pair() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return productabs(xs);
+}
+
+fn productabs_int_min_one() -> int {
+    let xs: int[] = [-2147483647 - 1, -1];
+    return productabs(xs);
+}
+
+fn productabs_int_min_two() -> int {
+    let xs: int[] = [-2147483647 - 1, 2];
+    return productabs(xs);
+}
+
+fn productabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = productabs(xs);
+    return v * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn productabs_null() -> int {
+    let fresh: int[];
+    return productabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2021,5 +2107,21 @@ fn main() -> int {
     print(rangeabs_int_min_vs_int_max());
     print(rangeabs_int_min_one());
     print(rangeabs_original());
+    print(productabs_test());
+    print(productabs_sign());
+    print(productabs_negative());
+    print(productabs_bool());
+    print(productabs_bool_false());
+    print(productabs_empty());
+    print(productabs_single());
+    print(productabs_zero());
+    print(productabs_big());
+    print(productabs_wrap());
+    print(productabs_wrap_negative());
+    print(productabs_int_min_single());
+    print(productabs_int_min_pair());
+    print(productabs_int_min_one());
+    print(productabs_int_min_two());
+    print(productabs_original());
     return 0;
 }

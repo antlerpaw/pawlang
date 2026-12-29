@@ -132,7 +132,8 @@ for spec in \
   "modeabs_null|pawlang: panic: modeabs on null array" \
   "modeabs_empty|pawlang: panic: modeabs on empty array" \
   "rangeabs_null|pawlang: panic: rangeabs on null array" \
-  "rangeabs_empty|pawlang: panic: rangeabs on empty array"
+  "rangeabs_empty|pawlang: panic: rangeabs on empty array" \
+  "productabs_null|pawlang: panic: productabs on null array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

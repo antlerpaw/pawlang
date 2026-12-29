@@ -253,6 +253,18 @@ fn main() -> int {
   and the difference wraps in `i32` (`[INT_MIN, 0]`
   gives `INT_MIN` back, `[INT_MIN, INT_MAX]` gives
   `1`); empty and null arrays panic, like `range`),
+  `productabs(arr)` (returns `int`; product of the
+  absolute values of an `int[]`, and of a `bool[]`
+  counting `true` as `1` and `false` as `0`, so any
+  `false` or `0` zeroes it, like `product` over the
+  absolute values, so `[-2, 3]` gives `6`; the original
+  array is not reordered; each element is widened to
+  `i64` before `abs`, so `abs(INT_MIN)` is `2147483648`
+  in the `i64` intermediate, identically on native and
+  wasm, multiplication wraps like `product` and the
+  result wraps in `i32` (a lone `INT_MIN` gives
+  `INT_MIN` back); empty is `1`, a null array panics,
+  like `product`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -414,6 +426,16 @@ fn main() -> int {
   native i wasm, roznica zawija sie w i32
   ([INT_MIN, 0] daje INT_MIN, [INT_MIN, INT_MAX] daje
   1); pusta i null panika, jak range.
+  `productabs(arr)` zwraca int: iloczyn wartosci
+  bezwzglednych int[] (bool[] true=1, false=0, wiec
+  false albo 0 zeruje wynik), jak product na
+  wartosciach bezwzglednych, wiec [-2, 3] daje 6;
+  oryginal bez zmian kolejnosci; element poszerzany
+  do i64 przed abs, wiec abs(INT_MIN)=2147483648 w
+  posrednim i64, tak samo native i wasm, mnozenie
+  zawija sie jak product, a wynik zawija sie w i32
+  (sam INT_MIN daje INT_MIN); pusta daje 1, null
+  panika, jak product.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -444,6 +466,7 @@ fn main() -> int {
   `medianabs(arr)->int` median of abs(x);odd=middle abs;even=trunc mean of 2 middle abs in i64;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN]=INT_MIN, [INT_MIN,INT_MIN]=INT_MIN, [INT_MIN,0]=1073741824);empty|null=panic/trap.
   `modeabs(arr)->int` most frequent abs(x);-3+3 count together;result=abs value;tie=smallest abs;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN]=INT_MIN, [INT_MIN,INT_MAX]=INT_MAX);empty|null=panic/trap.
   `rangeabs(arr)->int` max(abs(x))-min(abs(x));single=0;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN,0]=INT_MIN, [INT_MIN,INT_MAX]=1);empty|null=panic/trap.
+  `productabs(arr)->int` product(abs(x));bool true=1 false=0 zeroes;orig order kept;i64 abs INT_MIN=2147483648;mul wraps;result i32 wraps ([INT_MIN]=INT_MIN, [-2,3]=6, [0,-5]=0);empty=1;null=panic/trap.
 
 ## Build and run
 
@@ -634,6 +657,9 @@ Checked, with a panic on violation:
   `rangeabs` on a null or empty array
   (`pawlang: panic: rangeabs on null array` /
   `pawlang: panic: rangeabs on empty array`),
+  `productabs` on a null array
+  (`pawlang: panic: productabs on null array`; empty is
+  `1`, overflow wraps),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -691,7 +717,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -789,7 +815,14 @@ widened to `i64` before `abs`, so `abs(INT_MIN)` is
 `2147483648` there and the difference wraps in
 `i32`, so `[INT_MIN, 0]` gives `INT_MIN` back and
 `[INT_MIN, INT_MAX]` gives `1`, without reordering
-the original, empty traps);
+the original, empty traps) and
+`productabs` the product of the absolute values
+(each element widened to `i64` before `abs`, so
+`abs(INT_MIN)` is `2147483648` there, multiplication
+wraps and the result wraps in `i32`, so a lone
+`INT_MIN` gives `INT_MIN` back, `[-2, 3]` gives `6`
+and `[0, -5]` gives `0`, without reordering the
+original, empty 1);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
