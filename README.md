@@ -136,6 +136,12 @@ fn main() -> int {
   negative on a big array; the original array is not
   reordered; `i64` intermediates wrap identically on
   native and wasm; empty and null arrays panic),
+  `sumsq(arr)` (returns `int`; sum of squares of an
+  `int[]`, and of a `bool[]` counting `true` as `1` and
+  `false` as `0`, as `sum(x*x)`; the original array is
+  not reordered; `i64` intermediates wrap identically on
+  native and wasm and the result wraps in `i32`; empty
+  is `0`, a null array panics),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -202,6 +208,11 @@ fn main() -> int {
   zawija sie ujemnie na duzej tablicy; oryginal bez
   zmian kolejnosci; posrednie i64 zawijaja sie tak samo
   native i wasm; pusta i null panika.
+  `sumsq(arr)` zwraca int: suma kwadratow int[]
+  (bool[] true=1, false=0), sum(x*x); oryginal bez
+  zmian kolejnosci; posrednie i64 zawijaja sie tak samo
+  native i wasm, wynik zawija sie w i32; pusta daje 0,
+  null panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -220,6 +231,7 @@ fn main() -> int {
   `variance(arr)->int` population;(n*sum(x*x)-sum(x)^2)/(n*n) trunc0;bool true=1 false=0 mixed=0;orig order kept;i64 wraps;result i32 wraps;empty|null=panic/trap.
   `stddev(arr)->int` population;floor sqrt(variance);var<=0=0;bool true=1 false=0;orig order kept;empty|null=panic/trap.
   `rms(arr)->int` floor sqrt(sum(x*x)/n trunc0);mean<=0=0;bool true=1 false=0;orig order kept;i64 wraps;empty|null=panic/trap.
+  `sumsq(arr)->int` sum(x*x);bool true=1 false=0;orig order kept;i64 wraps;result i32 wraps;empty=0;null=panic/trap.
 
 ## Build and run
 
@@ -381,6 +393,8 @@ Checked, with a panic on violation:
   `rms` on a null or empty array
   (`pawlang: panic: rms on null array` /
   `pawlang: panic: rms on empty array`),
+  `sumsq` on a null array
+  (`pawlang: panic: sumsq on null array`; empty is `0`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -438,7 +452,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -471,7 +485,10 @@ without reordering the original, empty traps) and
 root of `sum(x*x)/n` truncating toward zero (`0` when
 the mean of squares is `0` or wraps negative, `i64`
 intermediates wrap, without reordering the original,
-empty traps);
+empty traps) and
+`sumsq` the sum of squares `sum(x*x)` (`i64`
+intermediates wrap, result wraps in `i32`, without
+reordering the original, empty 0);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

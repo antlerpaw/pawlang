@@ -650,6 +650,22 @@ long paw_array_rms(PawArray *a) {
     }
     return (long)(int)lo;
 }
+long paw_array_sumsq(PawArray *a) {
+    /* sumsq(arr): sum(x*x) of an int[] (bool[] counts true
+     * as 1, false as 0). Empty is 0; a null array panics
+     * like sum/unique. The original array is never
+     * reordered. The i64 intermediate wraps identically to
+     * the wasm backend: compute in unsigned long and cast
+     * back, so there is no signed overflow UB, and the
+     * result wraps in i32. */
+    paw_array_check_live(a, "sumsq");
+    unsigned long total = 0;
+    for (long i = 0; i < a->len; i++) {
+        unsigned long x = (unsigned long)a->data[i];
+        total += x * x;
+    }
+    return (long)(int)total;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
