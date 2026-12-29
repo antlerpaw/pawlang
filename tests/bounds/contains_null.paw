@@ -1,0 +1,7 @@
+let g: int[];
+
+fn main() -> int {
+    if (contains(g, 7)) { print("found"); }
+    print("should-not-reach");
+    return 0;
+}

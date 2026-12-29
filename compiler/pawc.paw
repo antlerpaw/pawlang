@@ -565,7 +565,7 @@ fn expr_type(e: int) -> int {
         if (n == "substr" || n == "chr" || n == "int_to_str" ||
             n == "read_file" || n == "arg" || n == "read_line" ||
             n == "read_bytes" || n == "getenv") { return 2; }
-        if (n == "stdin_eof") { return 3; }
+        if (n == "stdin_eof" || n == "contains") { return 3; }
         if (n == "pop" || n == "remove") {
             if (node_a[e] >= 0 && expr_type(node_a[e]) > 10) {
                 return expr_type(node_a[e]) - 10;
@@ -633,6 +633,11 @@ fn gen_call(e: int) -> void {
     if (n == "remove") { sym = "paw_array_remove"; }
     if (n == "insert") { sym = "paw_array_insert"; }
     if (n == "reverse") { sym = "paw_array_reverse"; }
+    if (n == "contains") {
+        if (node_a[e] >= 0 && expr_type(node_a[e]) == 12) {
+            sym = "paw_array_contains_str";
+        } else { sym = "paw_array_contains"; }
+    }
     if (n == "arg_count") { sym = "paw_arg_count"; }
     if (n == "arg") { sym = "paw_arg"; }
     if (n == "read_line") { sym = "paw_read_line"; }

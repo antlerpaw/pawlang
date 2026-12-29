@@ -254,6 +254,54 @@ fn reverse_null() -> int {
     return len(fresh);
 }
 
+fn contains_test() -> int {
+    let xs: int[] = [10, 20, 30];
+    let score: int = 0;
+    if (contains(xs, 20)) { score = score + 100; }
+    if (contains(xs, 99)) { score = score + 1; }
+    if (contains(xs, 10) && contains(xs, 30)) { score = score + 10; }
+    return score;
+}
+
+fn contains_string() -> int {
+    let ws: string[] = ["antler", "paw", "labs"];
+    let probe: string = "pa" + "w";
+    let score: int = 0;
+    if (contains(ws, probe)) { score = score + 10; }
+    if (contains(ws, "deer")) { score = score + 1; }
+    return score;
+}
+
+fn contains_bool() -> int {
+    let flags: bool[] = [false, false];
+    let score: int = 0;
+    if (contains(flags, true)) { score = score + 1; }
+    if (contains(flags, false)) { score = score + 10; }
+    return score;
+}
+
+fn contains_nested() -> int {
+    let rows: int[][] = [[1], [2, 3]];
+    let row: int[] = rows[1];
+    let other: int[] = [2, 3];
+    let score: int = 0;
+    if (contains(rows, row)) { score = score + 10; }
+    if (contains(rows, other)) { score = score + 1; }
+    return score;
+}
+
+fn contains_empty() -> int {
+    let xs: int[] = [];
+    if (contains(xs, 7)) { return 1; }
+    return 0;
+}
+
+fn contains_null() -> int {
+    let fresh: int[];
+    if (contains(fresh, 7)) { return 1; }
+    return 0;
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -284,5 +332,10 @@ fn main() -> int {
     print(reverse_bool());
     print(reverse_nested());
     print(reverse_empty_single());
+    print(contains_test());
+    print(contains_string());
+    print(contains_bool());
+    print(contains_nested());
+    print(contains_empty());
     return 0;
 }

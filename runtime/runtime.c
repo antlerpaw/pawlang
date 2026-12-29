@@ -365,6 +365,23 @@ void paw_array_reverse(PawArray *a) {
         j--;
     }
 }
+long paw_array_contains(PawArray *a, long v) {
+    /* contains(arr, v) builtin: true if some element equals v.
+     * Word equality: int/bool by value, nested arrays by identity.
+     * Empty is false; a null array panics like reverse. */
+    paw_array_check_live(a, "contains");
+    for (long i = 0; i < a->len; i++)
+        if (a->data[i] == v) return 1;
+    return 0;
+}
+long paw_array_contains_str(PawArray *a, const char *v) {
+    /* contains on string[] compares contents, like == on strings
+     * (paw_str_eq reads null as empty), not pointer identity. */
+    paw_array_check_live(a, "contains");
+    for (long i = 0; i < a->len; i++)
+        if (paw_str_eq((const char *)a->data[i], v)) return 1;
+    return 0;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
