@@ -95,7 +95,9 @@ for spec in \
   "avg_empty|pawlang: panic: avg on empty array" \
   "median_null|pawlang: panic: median on null array" \
   "median_empty|pawlang: panic: median on empty array" \
-  "product_null|pawlang: panic: product on null array"
+  "product_null|pawlang: panic: product on null array" \
+  "min_null|pawlang: panic: min on null array" \
+  "min_empty|pawlang: panic: min on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

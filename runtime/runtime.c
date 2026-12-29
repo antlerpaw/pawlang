@@ -482,6 +482,21 @@ long paw_array_product(PawArray *a) {
         total *= (unsigned long)a->data[i];
     return (long)total;
 }
+long paw_array_min(PawArray *a) {
+    /* min(arr) builtin: smallest element of an int[] (bool[]
+     * counts true as 1, false as 0, so it is 0 if any element
+     * is false, else 1; every element is one word). Empty and
+     * null panic like median: no smallest element exists. */
+    paw_array_check_live(a, "min");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: min on empty array\n");
+        exit(1);
+    }
+    long best = a->data[0];
+    for (long i = 1; i < a->len; i++)
+        if (a->data[i] < best) best = a->data[i];
+    return best;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

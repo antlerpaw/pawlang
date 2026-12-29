@@ -512,6 +512,46 @@ fn product_null() -> int {
     return product(fresh);
 }
 
+fn min_test() -> int {
+    let xs: int[] = [30, 10, 20, 20, -5];
+    return min(xs);
+}
+
+fn min_positive() -> int {
+    let xs: int[] = [7, 3, 9];
+    return min(xs);
+}
+
+fn min_bool() -> int {
+    let flags: bool[] = [true, true, true];
+    return min(flags);
+}
+
+fn min_bool_false() -> int {
+    let flags: bool[] = [true, false, true];
+    return min(flags);
+}
+
+fn min_single() -> int {
+    let xs: int[] = [-7];
+    return min(xs);
+}
+
+fn min_big_neg() -> int {
+    let xs: int[] = [2000000000, -2000000000, 0];
+    return min(xs);
+}
+
+fn min_empty() -> int {
+    let xs: int[] = [];
+    return min(xs);
+}
+
+fn min_null() -> int {
+    let fresh: int[];
+    return min(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -578,5 +618,11 @@ fn main() -> int {
     print(product_bool_false());
     print(product_empty());
     print(product_zero());
+    print(min_test());
+    print(min_positive());
+    print(min_bool());
+    print(min_bool_false());
+    print(min_single());
+    print(min_big_neg());
     return 0;
 }

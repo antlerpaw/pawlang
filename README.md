@@ -90,6 +90,10 @@ fn main() -> int {
   of a `bool[]` counting `true` as `1` and `false` as `0`, so
   any `false` or `0` zeroes it; empty is `1`, a null array
   panics, overflow wraps),
+  `min(arr)` (returns `int`; smallest element of an `int[]`,
+  and of a `bool[]` counting `true` as `1` and `false` as
+  `0`, so it is `0` if any element is `false`, else `1`;
+  empty and null arrays panic),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -119,6 +123,9 @@ fn main() -> int {
   `product(arr)` zwraca int: iloczyn int[] (bool[] true=1,
   false=0, wiec false albo 0 zeruje wynik); pusta daje 1,
   null panika, przepelnienie zawija sie (wrap).
+  `min(arr)` zwraca int: najmniejszy element int[]
+  (bool[] true=1, false=0, wiec 0 jesli jest false, inaczej
+  1); pusta i null panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -129,6 +136,7 @@ fn main() -> int {
   `avg(arr)->int` mean;trunc div;empty|null=panic/trap.
   `median(arr)->int` middle;even=trunc mean of 2 middles;orig order kept;empty|null=panic/trap.
   `product(arr)->int` int[] product;bool true=1 false=0 zeroes;empty=1;null=panic/trap;overflow wraps.
+  `min(arr)->int` smallest;bool true=1 false=0;empty|null=panic/trap.
 
 ## Build and run
 
@@ -267,6 +275,9 @@ Checked, with a panic on violation:
   `product` on a null array
   (`pawlang: panic: product on null array`; empty is `1`,
   overflow wraps),
+  `min` on a null or empty array
+  (`pawlang: panic: min on null array` /
+  `pawlang: panic: min on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -324,7 +335,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -335,9 +346,10 @@ by content, nested by identity, empty false/-1/0), `sum`
 the `int[]`/`bool[]` total (empty 0), `avg` the
 truncating mean (empty traps) and `median` the middle
 value, even length the truncating mean of the two middles
-without reordering the original (empty traps) and `product`
+without reordering the original (empty traps), `product`
 the `int[]`/`bool[]` product (empty 1, false/0 zeroes it,
-overflow wraps in i32);
+overflow wraps in i32) and `min` the smallest
+`int[]`/`bool[]` element (empty traps);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
