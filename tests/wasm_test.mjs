@@ -453,7 +453,8 @@ check("arrays main log matches x86-64 parity output", () => {
     "191913", "1", "0", "2", "1", "0", "0", "2",
     "1", "1", "191913", "2", "0", "1", "0", "0", "0",
     "0", "0", "1", "91913", "1", "0", "2", "1", "0", "0",
-    "0", "0", "1", "1", "101913"]);
+    "0", "0", "1", "1", "101913", "3", "0", "1", "0", "0", "0",
+    "0", "2", "0", "1", "1913"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -758,6 +759,21 @@ check("argmaxabs first-index/tie/negative/bool/single/zero/big/int-max/int-min-b
   assert.equal(arrays.ex.argmaxabs_original(), 101913);
   assert.throws(() => arrays.ex.argmaxabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.argmaxabs_null(), WebAssembly.RuntimeError);
+});
+check("argminabs first-index/tie/negative/bool/single/zero/big/int-max-beats-int-min/int-min-loses-to-zero/orig, empty/null trap", () => {
+  assert.equal(arrays.ex.argminabs_test(), 3);
+  assert.equal(arrays.ex.argminabs_all_same(), 0);
+  assert.equal(arrays.ex.argminabs_negative(), 1);
+  assert.equal(arrays.ex.argminabs_bool(), 0);
+  assert.equal(arrays.ex.argminabs_bool_same(), 0);
+  assert.equal(arrays.ex.argminabs_single(), 0);
+  assert.equal(arrays.ex.argminabs_zero(), 0);
+  assert.equal(arrays.ex.argminabs_big(), 2);
+  assert.equal(arrays.ex.argminabs_int_max(), 0);
+  assert.equal(arrays.ex.argminabs_int_min(), 1);
+  assert.equal(arrays.ex.argminabs_original(), 1913);
+  assert.throws(() => arrays.ex.argminabs_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.argminabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

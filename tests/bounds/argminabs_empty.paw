@@ -1,0 +1,6 @@
+fn main() -> int {
+    let xs: int[] = [];
+    print(argminabs(xs));
+    print("should-not-reach");
+    return 0;
+}

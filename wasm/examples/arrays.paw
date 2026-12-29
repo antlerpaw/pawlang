@@ -1426,6 +1426,73 @@ fn argmaxabs_null() -> int {
     return argmaxabs(fresh);
 }
 
+fn argminabs_test() -> int {
+    let xs: int[] = [5, -9, 8, 2];
+    return argminabs(xs);
+}
+
+fn argminabs_all_same() -> int {
+    let xs: int[] = [-7, 7, -7];
+    return argminabs(xs);
+}
+
+fn argminabs_negative() -> int {
+    let xs: int[] = [-5, 3, -9];
+    return argminabs(xs);
+}
+
+fn argminabs_bool() -> int {
+    let flags: bool[] = [false, true, true];
+    return argminabs(flags);
+}
+
+fn argminabs_bool_same() -> int {
+    let flags: bool[] = [false, false, false];
+    return argminabs(flags);
+}
+
+fn argminabs_single() -> int {
+    let xs: int[] = [-7];
+    return argminabs(xs);
+}
+
+fn argminabs_zero() -> int {
+    let xs: int[] = [0, 0, 0];
+    return argminabs(xs);
+}
+
+fn argminabs_empty() -> int {
+    let xs: int[] = [];
+    return argminabs(xs);
+}
+
+fn argminabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000, 0];
+    return argminabs(xs);
+}
+
+fn argminabs_int_max() -> int {
+    let xs: int[] = [2147483647, -2147483647 - 1];
+    return argminabs(xs);
+}
+
+fn argminabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0, 5];
+    return argminabs(xs);
+}
+
+fn argminabs_original() -> int {
+    let xs: int[] = [1, -9, 9, 1, 3];
+    let v: int = argminabs(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn argminabs_null() -> int {
+    let fresh: int[];
+    return argminabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1640,5 +1707,16 @@ fn main() -> int {
     print(argmaxabs_int_max());
     print(argmaxabs_int_min());
     print(argmaxabs_original());
+    print(argminabs_test());
+    print(argminabs_all_same());
+    print(argminabs_negative());
+    print(argminabs_bool());
+    print(argminabs_bool_same());
+    print(argminabs_single());
+    print(argminabs_zero());
+    print(argminabs_big());
+    print(argminabs_int_max());
+    print(argminabs_int_min());
+    print(argminabs_original());
     return 0;
 }

@@ -203,6 +203,16 @@ fn main() -> int {
   the `i64` intermediate, identically on native and
   wasm, and `INT_MIN` wins over `INT_MAX`; empty and
   null arrays panic, like `maxabs`),
+  `argminabs(arr)` (returns `int`; first index of the
+  element with the smallest absolute value of an
+  `int[]`, and of a `bool[]` counting `true` as `1`
+  and `false` as `0`; ties keep the first index; the
+  original array is not reordered; each element is
+  widened to `i64` before `abs`, so `abs(INT_MIN)` is
+  `2147483648` in the `i64` intermediate, identically
+  on native and wasm, so `INT_MIN` loses to `0` and
+  `INT_MAX` wins over `INT_MIN`; empty and null
+  arrays panic, like `minabs`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -323,6 +333,14 @@ fn main() -> int {
   abs(INT_MIN)=2147483648 w posrednim i64, tak samo
   native i wasm, INT_MIN wygrywa z INT_MAX; pusta i
   null panika, jak maxabs.
+  `argminabs(arr)` zwraca int: pierwszy indeks
+  elementu o najmniejszej wartosci bezwzglednej int[]
+  (bool[] true=1, false=0); remis trzyma pierwszy
+  indeks; oryginal bez zmian kolejnosci; element
+  poszerzany do i64 przed abs, wiec
+  abs(INT_MIN)=2147483648 w posrednim i64, tak samo
+  native i wasm, INT_MIN przegrywa z 0, a INT_MAX
+  wygrywa z INT_MIN; pusta i null panika, jak minabs.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -349,6 +367,7 @@ fn main() -> int {
   `argmin(arr)->int` first index of smallest;tie=first;bool true=1 false=0;orig order kept;empty|null=panic/trap.
   `argmax(arr)->int` first index of largest;tie=first;bool true=1 false=0;orig order kept;empty|null=panic/trap.
   `argmaxabs(arr)->int` first index of largest abs(x);tie=first;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648 wins over INT_MAX;empty|null=panic/trap.
+  `argminabs(arr)->int` first index of smallest abs(x);tie=first;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648 loses to 0, INT_MAX wins over INT_MIN;empty|null=panic/trap.
 
 ## Build and run
 
@@ -527,6 +546,9 @@ Checked, with a panic on violation:
   `argmaxabs` on a null or empty array
   (`pawlang: panic: argmaxabs on null array` /
   `pawlang: panic: argmaxabs on empty array`),
+  `argminabs` on a null or empty array
+  (`pawlang: panic: argminabs on null array` /
+  `pawlang: panic: argminabs on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -584,7 +606,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -651,7 +673,13 @@ empty traps) and
 largest absolute value (each element widened to `i64`
 before `abs`, so `abs(INT_MIN)` is `2147483648` there
 and wins over `INT_MAX`, ties keep the first index,
-without reordering the original, empty traps);
+without reordering the original, empty traps) and
+`argminabs` the first index of the element with the
+smallest absolute value (each element widened to
+`i64` before `abs`, so `abs(INT_MIN)` is `2147483648`
+there, so `INT_MIN` loses to `0` and `INT_MAX` wins
+over `INT_MIN`, ties keep the first index, without
+reordering the original, empty traps);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

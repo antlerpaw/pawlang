@@ -825,6 +825,32 @@ long paw_array_argmaxabs(PawArray *a) {
     }
     return best;
 }
+long paw_array_argminabs(PawArray *a) {
+    /* argminabs(arr): first index of the element with the
+     * smallest absolute value of an int[] (bool[] counts
+     * true as 1, false as 0). Ties keep the first index.
+     * Empty and null panic like minabs: no smallest exists.
+     * The original array is never reordered. Each element
+     * is widened to i64 before abs, so abs(INT_MIN) is
+     * 2147483648 in the i64 intermediate (computed in
+     * unsigned long so there is no signed overflow UB,
+     * identically to the wasm backend), so INT_MIN loses
+     * to 0 and INT_MAX wins over INT_MIN. */
+    paw_array_check_live(a, "argminabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: argminabs on empty array\n");
+        exit(1);
+    }
+    long best = 0;
+    unsigned long best_abs = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        if (i == 0 || ax < best_abs) { best_abs = ax; best = i; }
+    }
+    return best;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

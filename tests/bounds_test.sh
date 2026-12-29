@@ -124,7 +124,9 @@ for spec in \
   "argmax_null|pawlang: panic: argmax on null array" \
   "argmax_empty|pawlang: panic: argmax on empty array" \
   "argmaxabs_null|pawlang: panic: argmaxabs on null array" \
-  "argmaxabs_empty|pawlang: panic: argmaxabs on empty array"
+  "argmaxabs_empty|pawlang: panic: argmaxabs on empty array" \
+  "argminabs_null|pawlang: panic: argminabs on null array" \
+  "argminabs_empty|pawlang: panic: argminabs on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then
