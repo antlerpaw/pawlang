@@ -1101,6 +1101,35 @@ long paw_array_lastindexofabs(PawArray *a, long v) {
     }
     return found;
 }
+long paw_array_varianceabs(PawArray *a) {
+    /* varianceabs(arr): population variance of absolute
+     * values of an int[] (bool[] true=1, false=0), exact
+     * (n*sum(ax*ax) - sum(ax)^2) / (n*n) trunc0, ax=abs(x)
+     * widened to i64 so abs(INT_MIN)=2147483648 and
+     * varianceabs([-3, 3])=0, varianceabs([INT_MIN, 0])=0,
+     * varianceabs([INT_MAX, 0])=-1073741824. Original
+     * never reordered. Empty and null panic like variance.
+     * Unsigned i64 intermediates wrap like wasm, result
+     * wraps i32. */
+    paw_array_check_live(a, "varianceabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: varianceabs on empty array\n");
+        exit(1);
+    }
+    unsigned long n = (unsigned long)a->len;
+    unsigned long sum = 0;
+    unsigned long sumsq = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        sum += ax;
+        sumsq += ax * ax;
+    }
+    long numerator = (long)(n * sumsq - sum * sum);
+    long denominator = (long)(n * n);
+    return (long)(int)(numerator / denominator);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

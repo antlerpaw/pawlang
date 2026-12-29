@@ -233,6 +233,7 @@ fn builtin_doc(w: string) -> string {
     if (w == "containsabs") { return "containsabs(arr, value) -> bool - true if some element has absolute value equal to abs(value) of int[] (bool[] true=1, false=0, so containsabs(boolarr, -1) is true when some element is true), -3 and 3 both match 3 and -3, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648 and INT_MIN vs INT_MAX stay distinct; empty false, null panics"; }
     if (w == "indexofabs") { return "indexofabs(arr, value) -> int - first index whose element has absolute value equal to abs(value) of int[] (bool[] true=1, false=0, so indexofabs(boolarr, -1) finds first true), -3 and 3 both match 3 and -3, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648 and INT_MIN vs INT_MAX stay distinct; empty -1, null panics"; }
     if (w == "lastindexofabs") { return "lastindexofabs(arr, value) -> int - last index whose element has absolute value equal to abs(value) of int[] (bool[] true=1, false=0, so lastindexofabs(boolarr, -1) finds last true), -3 and 3 both match 3 and -3, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648 and INT_MIN vs INT_MAX stay distinct; empty -1, null panics"; }
+    if (w == "varianceabs") { return "varianceabs(arr) -> int - population variance of absolute values of int[] (bool[] true=1, false=0), exact (n*sum(ax*ax)-sum(ax)^2)/(n*n) truncating toward zero, -3 and 3 count together so [-3, 3] is 0, original not reordered, i64 intermediate so abs(INT_MIN)=2147483648, result wraps i32; empty and null panic"; }
     if (w == "char_at") { return "char_at(s: string, i: int) -> int - byte at index"; }
     if (w == "substr") { return "substr(s: string, start: int, len: int) -> string"; }
     if (w == "chr") { return "chr(c: int) -> string - one-byte string"; }
@@ -487,7 +488,7 @@ fn completion_items(text: string) -> string {
     let count: int = 0;
     let words: string[] = ["fn", "let", "if", "else", "while", "return",
         "true", "false", "int", "string", "bool", "void",
-        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "productabs", "uniqueabs", "countabs", "containsabs", "indexofabs", "lastindexofabs",
+        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "productabs", "uniqueabs", "countabs", "containsabs", "indexofabs", "lastindexofabs", "varianceabs",
         "char_at",
         "substr", "chr", "int_to_str", "str_to_int", "read_file",
         "write_file", "read_line", "read_bytes", "stdin_eof",

@@ -2213,6 +2213,62 @@ fn lastindexofabs_null() -> int {
     return lastindexofabs(fresh, 3);
 }
 
+fn varianceabs_test() -> int {
+    let xs: int[] = [0, -4, 4, 8];
+    return varianceabs(xs);
+}
+
+fn varianceabs_sign() -> int {
+    let xs: int[] = [-3, 3];
+    return varianceabs(xs);
+}
+
+fn varianceabs_negative() -> int {
+    let xs: int[] = [-1, -2, -3, -4];
+    return varianceabs(xs);
+}
+
+fn varianceabs_bool() -> int {
+    let flags: bool[] = [true, false, true, false];
+    return varianceabs(flags);
+}
+
+fn varianceabs_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return varianceabs(flags);
+}
+
+fn varianceabs_single() -> int {
+    let xs: int[] = [-42];
+    return varianceabs(xs);
+}
+
+fn varianceabs_int_max() -> int {
+    let xs: int[] = [2147483647, 0];
+    return varianceabs(xs);
+}
+
+fn varianceabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return varianceabs(xs);
+}
+
+fn varianceabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = varianceabs(xs);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn varianceabs_empty() -> int {
+    let xs: int[] = [];
+    return varianceabs(xs);
+}
+
+fn varianceabs_null() -> int {
+    let fresh: int[];
+    return varianceabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
