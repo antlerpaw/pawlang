@@ -1009,6 +1009,32 @@ long paw_array_uniqueabs(PawArray *a) {
     }
     return count;
 }
+long paw_array_countabs(PawArray *a, long v) {
+    /* countabs(arr, value): number of elements of an int[]
+     * (bool[] counts true as 1, false as 0) whose absolute
+     * value equals abs(value), so -3 and 3 both match value
+     * 3 and value -3, and countabs(boolarr, -1) counts the
+     * trues. Like count over abs(x) vs abs(value). The
+     * original array is never reordered. Empty is 0, like
+     * count; a null array panics like count. Each element
+     * and the value are widened to i64 before abs, so
+     * abs(INT_MIN) is 2147483648 in the i64 intermediate
+     * (computed in unsigned long so there is no signed
+     * overflow UB, identically to the wasm backend), so
+     * countabs([INT_MIN], INT_MIN) is 1 and
+     * countabs([INT_MIN], INT_MAX) is 0. */
+    paw_array_check_live(a, "countabs");
+    unsigned long av = v < 0 ? (unsigned long)(-(v + 1)) + 1UL
+                             : (unsigned long)v;
+    long count = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        if (ax == av) count++;
+    }
+    return count;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

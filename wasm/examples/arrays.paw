@@ -1913,6 +1913,77 @@ fn uniqueabs_null() -> int {
     return uniqueabs(fresh);
 }
 
+fn countabs_test() -> int {
+    let xs: int[] = [-3, 3, -5, 5, 3];
+    return countabs(xs, 3);
+}
+
+fn countabs_sign() -> int {
+    let xs: int[] = [-3, 3, -5, 5, 3];
+    return countabs(xs, -3);
+}
+
+fn countabs_negative() -> int {
+    let xs: int[] = [-2, -3, -3];
+    return countabs(xs, 3);
+}
+
+fn countabs_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return countabs(flags, -1);
+}
+
+fn countabs_bool_false() -> int {
+    let flags: bool[] = [false, false, true];
+    return countabs(flags, 0);
+}
+
+fn countabs_empty() -> int {
+    let xs: int[] = [];
+    return countabs(xs, 3);
+}
+
+fn countabs_single() -> int {
+    let xs: int[] = [-42];
+    return countabs(xs, 42);
+}
+
+fn countabs_zero() -> int {
+    let xs: int[] = [0, 0, -5, 5];
+    return countabs(xs, 0);
+}
+
+fn countabs_no_match() -> int {
+    let xs: int[] = [-3, 3];
+    return countabs(xs, 4);
+}
+
+fn countabs_int_min_match() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return countabs(xs, -2147483647 - 1);
+}
+
+fn countabs_int_min_vs_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return countabs(xs, 2147483647);
+}
+
+fn countabs_int_max_match() -> int {
+    let xs: int[] = [-2147483647 - 1, 2147483647, -2147483647];
+    return countabs(xs, 2147483647);
+}
+
+fn countabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = countabs(xs, 3);
+    return v * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn countabs_null() -> int {
+    let fresh: int[];
+    return countabs(fresh, 3);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2213,5 +2284,18 @@ fn main() -> int {
     print(uniqueabs_int_min_vs_int_max());
     print(uniqueabs_int_min_vs_neg_int_max());
     print(uniqueabs_original());
+    print(countabs_test());
+    print(countabs_sign());
+    print(countabs_negative());
+    print(countabs_bool());
+    print(countabs_bool_false());
+    print(countabs_empty());
+    print(countabs_single());
+    print(countabs_zero());
+    print(countabs_no_match());
+    print(countabs_int_min_match());
+    print(countabs_int_min_vs_int_max());
+    print(countabs_int_max_match());
+    print(countabs_original());
     return 0;
 }

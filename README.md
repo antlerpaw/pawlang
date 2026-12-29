@@ -275,6 +275,19 @@ fn main() -> int {
   intermediate, identically on native and wasm, and
   `INT_MIN` and `INT_MAX` stay distinct; empty is `0`,
   a null array panics, like `unique`),
+  `countabs(arr, value)` (returns `int`; number of
+  elements of an `int[]` whose absolute value equals
+  `abs(value)`, and of a `bool[]` counting `true` as
+  `1` and `false` as `0`, so `countabs(boolarr, -1)`
+  counts the trues, like `count` over the absolute
+  values, so `-3` and `3` both match value `3` and
+  value `-3`; the original array is not reordered;
+  each element and the value are widened to `i64`
+  before `abs`, so `abs(INT_MIN)` is `2147483648` in
+  the `i64` intermediate, identically on native and
+  wasm, so `countabs([INT_MIN], INT_MIN)` is `1` and
+  `countabs([INT_MIN], INT_MAX)` is `0`; empty is `0`,
+  a null array panics, like `count`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -454,6 +467,17 @@ fn main() -> int {
   wiec abs(INT_MIN)=2147483648 w posrednim i64, tak
   samo native i wasm, a INT_MIN i INT_MAX sa rozne;
   pusta daje 0, null panika, jak unique.
+  `countabs(arr, wartosc)` zwraca int: liczba elementow
+  int[] o wartosci bezwzglednej rownej abs(wartosc)
+  (bool[] true=1, false=0, wiec countabs(boolarr, -1)
+  liczy true), jak count na wartosciach bezwzglednych,
+  wiec -3 i 3 pasuja do wartosci 3 i do wartosci -3;
+  oryginal bez zmian kolejnosci; element i wartosc
+  poszerzane do i64 przed abs, wiec
+  abs(INT_MIN)=2147483648 w posrednim i64, tak samo
+  native i wasm, wiec countabs([INT_MIN], INT_MIN)=1
+  a countabs([INT_MIN], INT_MAX)=0; pusta daje 0,
+  null panika, jak count.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -486,6 +510,7 @@ fn main() -> int {
   `rangeabs(arr)->int` max(abs(x))-min(abs(x));single=0;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN,0]=INT_MIN, [INT_MIN,INT_MAX]=1);empty|null=panic/trap.
   `productabs(arr)->int` product(abs(x));bool true=1 false=0 zeroes;orig order kept;i64 abs INT_MIN=2147483648;mul wraps;result i32 wraps ([INT_MIN]=INT_MIN, [-2,3]=6, [0,-5]=0);empty=1;null=panic/trap.
   `uniqueabs(arr)->int` distinct abs(x) count;-3+3 once;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX;empty=0;null=panic/trap.
+  `countabs(arr,v)->int` count abs(x)==abs(v);-3+3 match 3 and -3;bool true=1 false=0, v=-1 counts true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN],INT_MIN=1; [INT_MIN],INT_MAX=0);empty=0;null=panic/trap.
 
 ## Build and run
 
@@ -682,6 +707,9 @@ Checked, with a panic on violation:
   `uniqueabs` on a null array
   (`pawlang: panic: uniqueabs on null array`; empty is
   `0`),
+  `countabs` on a null array
+  (`pawlang: panic: countabs on null array`; empty is
+  `0`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -739,7 +767,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -849,7 +877,15 @@ original, empty 1) and
 (each element widened to `i64` before `abs`, so
 `abs(INT_MIN)` is `2147483648` there and stays
 distinct from `INT_MAX`, `-3` and `3` count once,
-without reordering the original, empty 0);
+without reordering the original, empty 0) and
+`countabs` the number of elements whose absolute
+value equals `abs(value)` (each element and the
+value widened to `i64` before `abs`, so
+`abs(INT_MIN)` is `2147483648` there and stays
+distinct from `INT_MAX`, `-3` and `3` both match
+value `3` and value `-3`, `countabs(boolarr, -1)`
+counts the trues, without reordering the original,
+empty 0);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
