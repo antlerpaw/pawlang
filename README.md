@@ -98,6 +98,11 @@ fn main() -> int {
   and of a `bool[]` counting `true` as `1` and `false` as
   `0`, so it is `1` if any element is `true`, else `0`;
   empty and null arrays panic),
+  `range(arr)` (returns `int`; largest minus smallest
+  element of an `int[]`, and of a `bool[]` counting `true`
+  as `1` and `false` as `0`, so it is `1` for a mixed
+  `bool[]`, else `0`; empty and null arrays panic,
+  overflow wraps),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -133,6 +138,10 @@ fn main() -> int {
   `max(arr)` zwraca int: najwiekszy element int[]
   (bool[] true=1, false=0, wiec 1 jesli jest true, inaczej
   0); pusta i null panika.
+  `range(arr)` zwraca int: najwiekszy minus najmniejszy
+  element int[] (bool[] true=1, false=0, wiec 1 dla
+  mieszanej, inaczej 0); pusta i null panika, overflow
+  zawija sie.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -145,6 +154,7 @@ fn main() -> int {
   `product(arr)->int` int[] product;bool true=1 false=0 zeroes;empty=1;null=panic/trap;overflow wraps.
   `min(arr)->int` smallest;bool true=1 false=0;empty|null=panic/trap.
   `max(arr)->int` largest;bool true=1 false=0;empty|null=panic/trap.
+  `range(arr)->int` max-min;bool true=1 false=0;empty|null=panic/trap;overflow wraps.
 
 ## Build and run
 
@@ -289,6 +299,9 @@ Checked, with a panic on violation:
   `max` on a null or empty array
   (`pawlang: panic: max on null array` /
   `pawlang: panic: max on empty array`),
+  `range` on a null or empty array
+  (`pawlang: panic: range on null array` /
+  `pawlang: panic: range on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -346,7 +359,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -360,8 +373,9 @@ value, even length the truncating mean of the two middles
 without reordering the original (empty traps), `product`
 the `int[]`/`bool[]` product (empty 1, false/0 zeroes it,
 overflow wraps in i32), `min` the smallest
-`int[]`/`bool[]` element (empty traps) and `max` the
-largest `int[]`/`bool[]` element (empty traps);
+`int[]`/`bool[]` element (empty traps), `max` the
+largest `int[]`/`bool[]` element (empty traps) and
+`range` max minus min (empty traps, overflow wraps);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

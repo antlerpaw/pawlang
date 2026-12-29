@@ -434,7 +434,8 @@ check("arrays main log matches x86-64 parity output", () => {
     "-3", "1", "20", "15", "-3", "0", "1", "2030120", "-42",
     "2000000000", "-2000000000", "24", "-24", "1", "0", "1",
     "0", "-5", "3", "1", "0", "-7", "-2000000000", "30",
-    "-3", "1", "0", "-7", "2000000000"]);
+    "-3", "1", "0", "-7", "2000000000", "35", "6", "1",
+    "0", "0", "-294967296"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -550,6 +551,16 @@ check("max int/negative/bool/single/big, empty and null trap", () => {
   assert.equal(arrays.ex.max_big(), 2000000000);
   assert.throws(() => arrays.ex.max_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.max_null(), WebAssembly.RuntimeError);
+});
+check("range int/negative/bool/single/big wrap, empty and null trap", () => {
+  assert.equal(arrays.ex.range_test(), 35);
+  assert.equal(arrays.ex.range_negative(), 6);
+  assert.equal(arrays.ex.range_bool(), 1);
+  assert.equal(arrays.ex.range_bool_same(), 0);
+  assert.equal(arrays.ex.range_single(), 0);
+  assert.equal(arrays.ex.range_big(), -294967296);
+  assert.throws(() => arrays.ex.range_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.range_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

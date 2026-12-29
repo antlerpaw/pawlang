@@ -512,6 +512,24 @@ long paw_array_max(PawArray *a) {
         if (a->data[i] > best) best = a->data[i];
     return best;
 }
+long paw_array_range(PawArray *a) {
+    /* range(arr) builtin: max minus min of an int[] (bool[]
+     * counts true as 1, false as 0, so it is 1 for a mixed
+     * bool[], else 0). Empty and null panic like min/max.
+     * Result wraps in i32 to match the wasm backend. */
+    paw_array_check_live(a, "range");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: range on empty array\n");
+        exit(1);
+    }
+    long lo = a->data[0];
+    long hi = a->data[0];
+    for (long i = 1; i < a->len; i++) {
+        if (a->data[i] < lo) lo = a->data[i];
+        if (a->data[i] > hi) hi = a->data[i];
+    }
+    return (long)(int)(hi - lo);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

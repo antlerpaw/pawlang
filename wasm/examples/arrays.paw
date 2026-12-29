@@ -592,6 +592,46 @@ fn max_null() -> int {
     return max(fresh);
 }
 
+fn range_test() -> int {
+    let xs: int[] = [30, 10, 20, 20, -5];
+    return range(xs);
+}
+
+fn range_negative() -> int {
+    let xs: int[] = [-7, -3, -9];
+    return range(xs);
+}
+
+fn range_bool() -> int {
+    let flags: bool[] = [false, true, false];
+    return range(flags);
+}
+
+fn range_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return range(flags);
+}
+
+fn range_single() -> int {
+    let xs: int[] = [-7];
+    return range(xs);
+}
+
+fn range_big() -> int {
+    let xs: int[] = [2000000000, -2000000000, 0];
+    return range(xs);
+}
+
+fn range_empty() -> int {
+    let xs: int[] = [];
+    return range(xs);
+}
+
+fn range_null() -> int {
+    let fresh: int[];
+    return range(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -670,5 +710,11 @@ fn main() -> int {
     print(max_bool_false());
     print(max_single());
     print(max_big());
+    print(range_test());
+    print(range_negative());
+    print(range_bool());
+    print(range_bool_same());
+    print(range_single());
+    print(range_big());
     return 0;
 }
