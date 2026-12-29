@@ -469,7 +469,8 @@ check("arrays main log matches x86-64 parity output", () => {
     "2", "1", "3", "2", "1", "1", "0", "1", "2", "1", "1", "2", "2", "197053",
     "3", "3", "2", "2", "2", "0", "1", "2", "0", "1", "0", "2", "197053",
     "1", "1", "1", "1", "1", "0", "1", "1", "0", "1", "0", "1", "97053",
-    "0", "1", "1", "1", "1", "-1", "0", "1", "-1", "0", "-1", "1", "97053"]);
+    "0", "1", "1", "1", "1", "-1", "0", "1", "-1", "0", "-1", "1", "97053",
+    "2", "2", "2", "2", "2", "-1", "0", "3", "-1", "2", "-1", "2", "297053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -930,6 +931,22 @@ check("indexofabs basic/sign/negative/bool/bool-false/empty/single/zero/no-match
   assert.equal(arrays.ex.indexofabs_int_max_match(), 1);
   assert.equal(arrays.ex.indexofabs_original(), 97053);
   assert.throws(() => arrays.ex.indexofabs_null(), WebAssembly.RuntimeError);
+});
+check("lastindexofabs basic/sign/negative/bool/bool-false/empty/single/zero/no-match/int-min-match/int-min-vs-int-max/int-max-match/orig, null trap", () => {
+  assert.equal(arrays.ex.lastindexofabs_test(), 2);
+  assert.equal(arrays.ex.lastindexofabs_sign(), 2);
+  assert.equal(arrays.ex.lastindexofabs_negative(), 2);
+  assert.equal(arrays.ex.lastindexofabs_bool(), 2);
+  assert.equal(arrays.ex.lastindexofabs_bool_false(), 2);
+  assert.equal(arrays.ex.lastindexofabs_empty(), -1);
+  assert.equal(arrays.ex.lastindexofabs_single(), 0);
+  assert.equal(arrays.ex.lastindexofabs_zero(), 3);
+  assert.equal(arrays.ex.lastindexofabs_no_match(), -1);
+  assert.equal(arrays.ex.lastindexofabs_int_min_match(), 2);
+  assert.equal(arrays.ex.lastindexofabs_int_min_vs_int_max(), -1);
+  assert.equal(arrays.ex.lastindexofabs_int_max_match(), 2);
+  assert.equal(arrays.ex.lastindexofabs_original(), 297053);
+  assert.throws(() => arrays.ex.lastindexofabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

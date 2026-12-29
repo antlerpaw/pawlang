@@ -508,6 +508,7 @@ static const Builtin builtins[] = {
     { "countabs", "ni", 1, "paw_array_countabs" },
     { "containsabs", "ni", 3, "paw_array_containsabs" },
     { "indexofabs", "ni", 1, "paw_array_indexofabs" },
+    { "lastindexofabs", "ni", 1, "paw_array_lastindexofabs" },
     { "arg_count", "", 1, "paw_arg_count" },
     { "arg", "i", 2, "paw_arg" },
     { "read_line", "", 2, "paw_read_line" },

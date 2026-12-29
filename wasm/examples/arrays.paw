@@ -2142,6 +2142,77 @@ fn indexofabs_null() -> int {
     return indexofabs(fresh, 3);
 }
 
+fn lastindexofabs_test() -> int {
+    let xs: int[] = [-3, 5, 3];
+    return lastindexofabs(xs, 3);
+}
+
+fn lastindexofabs_sign() -> int {
+    let xs: int[] = [3, 5, -3];
+    return lastindexofabs(xs, -3);
+}
+
+fn lastindexofabs_negative() -> int {
+    let xs: int[] = [-2, -3, 3];
+    return lastindexofabs(xs, 3);
+}
+
+fn lastindexofabs_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return lastindexofabs(flags, -1);
+}
+
+fn lastindexofabs_bool_false() -> int {
+    let flags: bool[] = [false, true, false];
+    return lastindexofabs(flags, 0);
+}
+
+fn lastindexofabs_empty() -> int {
+    let xs: int[] = [];
+    return lastindexofabs(xs, 3);
+}
+
+fn lastindexofabs_single() -> int {
+    let xs: int[] = [-42];
+    return lastindexofabs(xs, 42);
+}
+
+fn lastindexofabs_zero() -> int {
+    let xs: int[] = [-5, 0, 5, 0];
+    return lastindexofabs(xs, 0);
+}
+
+fn lastindexofabs_no_match() -> int {
+    let xs: int[] = [-3, 3];
+    return lastindexofabs(xs, 4);
+}
+
+fn lastindexofabs_int_min_match() -> int {
+    let xs: int[] = [-2147483647 - 1, 0, -2147483647 - 1];
+    return lastindexofabs(xs, -2147483647 - 1);
+}
+
+fn lastindexofabs_int_min_vs_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return lastindexofabs(xs, 2147483647);
+}
+
+fn lastindexofabs_int_max_match() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647, 2147483647];
+    return lastindexofabs(xs, 2147483647);
+}
+
+fn lastindexofabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = lastindexofabs(xs, 3);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn lastindexofabs_null() -> int {
+    let fresh: int[];
+    return lastindexofabs(fresh, 3);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2481,5 +2552,18 @@ fn main() -> int {
     print(indexofabs_int_min_vs_int_max());
     print(indexofabs_int_max_match());
     print(indexofabs_original());
+    print(lastindexofabs_test());
+    print(lastindexofabs_sign());
+    print(lastindexofabs_negative());
+    print(lastindexofabs_bool());
+    print(lastindexofabs_bool_false());
+    print(lastindexofabs_empty());
+    print(lastindexofabs_single());
+    print(lastindexofabs_zero());
+    print(lastindexofabs_no_match());
+    print(lastindexofabs_int_min_match());
+    print(lastindexofabs_int_min_vs_int_max());
+    print(lastindexofabs_int_max_match());
+    print(lastindexofabs_original());
     return 0;
 }

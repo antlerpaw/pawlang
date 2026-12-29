@@ -316,6 +316,21 @@ fn main() -> int {
   `indexofabs([INT_MIN], INT_MIN)` is `0` and
   `indexofabs([INT_MIN], INT_MAX)` is `-1`; empty is
   `-1`, a null array panics, like `index_of`),
+  `lastindexofabs(arr, value)` (returns `int`; last
+  index whose element of an `int[]` has absolute value
+  equal to `abs(value)`, or `-1`, and of a `bool[]`
+  counting `true` as `1` and `false` as `0`, so
+  `lastindexofabs(boolarr, -1)` finds the last true,
+  like `indexofabs` scanning the whole array, so `-3`
+  and `3` both match value `3` and value `-3`; the
+  original array is not reordered; each element and
+  the value are widened to `i64` before `abs`, so
+  `abs(INT_MIN)` is `2147483648` in the `i64`
+  intermediate, identically on native and wasm, so
+  `lastindexofabs([INT_MIN, 0, INT_MIN], INT_MIN)` is
+  `2` and `lastindexofabs([INT_MIN], INT_MAX)` is
+  `-1`; empty is `-1`, a null array panics, like
+  `indexofabs`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -531,6 +546,18 @@ fn main() -> int {
   indexofabs([INT_MIN], INT_MIN)=0 a
   indexofabs([INT_MIN], INT_MAX)=-1; pusta daje -1,
   null panika, jak index_of.
+  `lastindexofabs(arr, wartosc)` zwraca int: ostatni
+  indeks elementu int[] o wartosci bezwzglednej rownej
+  abs(wartosc) albo -1 (bool[] true=1, false=0, wiec
+  lastindexofabs(boolarr, -1) znajduje ostatni true),
+  jak indexofabs na calej tablicy, wiec -3 i 3 pasuja
+  do wartosci 3 i do wartosci -3; oryginal bez zmian
+  kolejnosci; element i wartosc poszerzane do i64
+  przed abs, wiec abs(INT_MIN)=2147483648 w posrednim
+  i64, tak samo native i wasm, wiec
+  lastindexofabs([INT_MIN,0,INT_MIN], INT_MIN)=2 a
+  lastindexofabs([INT_MIN], INT_MAX)=-1; pusta daje
+  -1, null panika, jak indexofabs.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -566,6 +593,7 @@ fn main() -> int {
   `countabs(arr,v)->int` count abs(x)==abs(v);-3+3 match 3 and -3;bool true=1 false=0, v=-1 counts true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN],INT_MIN=1; [INT_MIN],INT_MAX=0);empty=0;null=panic/trap.
   `containsabs(arr,v)->bool` some abs(x)==abs(v);-3+3 match 3 and -3;bool true=1 false=0, v=-1 matches true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN],INT_MIN=true; [INT_MIN],INT_MAX=false);empty=false;null=panic/trap.
   `indexofabs(arr,v)->int` first i abs(x)==abs(v)|-1;-3+3 match 3 and -3;bool true=1 false=0, v=-1 finds first true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN],INT_MIN=0; [INT_MIN],INT_MAX=-1);empty=-1;null=panic/trap.
+  `lastindexofabs(arr,v)->int` last i abs(x)==abs(v)|-1;-3+3 match 3 and -3;bool true=1 false=0, v=-1 finds last true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN,0,INT_MIN],INT_MIN=2; [INT_MIN],INT_MAX=-1);empty=-1;null=panic/trap.
 
 ## Build and run
 
@@ -771,6 +799,9 @@ Checked, with a panic on violation:
   `indexofabs` on a null array
   (`pawlang: panic: indexofabs on null array`; empty
   is `-1`),
+  `lastindexofabs` on a null array
+  (`pawlang: panic: lastindexofabs on null array`;
+  empty is `-1`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -828,7 +859,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -962,6 +993,14 @@ so `abs(INT_MIN)` is `2147483648` there and stays
 distinct from `INT_MAX`, `-3` and `3` both match
 value `3` and value `-3`, `indexofabs(boolarr, -1)`
 finds the first true, without reordering the
+original, empty `-1`) and
+`lastindexofabs` the last index whose element has
+absolute value equal to `abs(value)`, or `-1` (each
+element and the value widened to `i64` before `abs`,
+so `abs(INT_MIN)` is `2147483648` there and stays
+distinct from `INT_MAX`, `-3` and `3` both match
+value `3` and value `-3`, `lastindexofabs(boolarr,
+-1)` finds the last true, without reordering the
 original, empty `-1`);
 null/out-of-bounds
 traps) with

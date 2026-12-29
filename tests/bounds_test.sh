@@ -137,7 +137,8 @@ for spec in \
   "uniqueabs_null|pawlang: panic: uniqueabs on null array" \
   "countabs_null|pawlang: panic: countabs on null array" \
   "containsabs_null|pawlang: panic: containsabs on null array" \
-  "indexofabs_null|pawlang: panic: indexofabs on null array"
+  "indexofabs_null|pawlang: panic: indexofabs on null array" \
+  "lastindexofabs_null|pawlang: panic: lastindexofabs on null array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

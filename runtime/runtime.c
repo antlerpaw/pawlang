@@ -1081,6 +1081,26 @@ long paw_array_indexofabs(PawArray *a, long v) {
     }
     return -1;
 }
+long paw_array_lastindexofabs(PawArray *a, long v) {
+    /* lastindexofabs(arr, value): last index whose element
+     * of an int[] (bool[] true=1, false=0) has absolute
+     * value equal to abs(value), or -1; -3 and 3 both match
+     * 3 and -3, lastindexofabs(boolarr, -1) finds last
+     * true. Like indexofabs scanning all. Original never
+     * reordered. Empty is -1, null panics. i64/ulong abs
+     * so abs(INT_MIN)=2147483648, distinct INT_MAX. */
+    paw_array_check_live(a, "lastindexofabs");
+    unsigned long av = v < 0 ? (unsigned long)(-(v + 1)) + 1UL
+                             : (unsigned long)v;
+    long found = -1;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        if (ax == av) found = i;
+    }
+    return found;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
