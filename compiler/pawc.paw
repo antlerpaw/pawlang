@@ -618,6 +618,7 @@ fn init_builtins() -> void {
     builtin("productabs", "n", 1, "paw_array_productabs");
     builtin("uniqueabs", "n", 1, "paw_array_uniqueabs");
     builtin("countabs", "ni", 1, "paw_array_countabs");
+    builtin("containsabs", "ni", 3, "paw_array_containsabs");
     builtin("arg_count", "", 1, "paw_arg_count");
     builtin("arg", "i", 2, "paw_arg");
     builtin("read_line", "", 2, "paw_read_line");

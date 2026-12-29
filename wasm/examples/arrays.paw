@@ -1984,6 +1984,92 @@ fn countabs_null() -> int {
     return countabs(fresh, 3);
 }
 
+
+fn containsabs_test() -> int {
+    let xs: int[] = [-3, 5];
+    if (containsabs(xs, 3)) { return 1; }
+    return 0;
+}
+
+fn containsabs_sign() -> int {
+    let xs: int[] = [-3, 5];
+    if (containsabs(xs, -3)) { return 1; }
+    return 0;
+}
+
+fn containsabs_negative() -> int {
+    let xs: int[] = [-2, -3];
+    if (containsabs(xs, 3)) { return 1; }
+    return 0;
+}
+
+fn containsabs_bool() -> int {
+    let flags: bool[] = [true, false];
+    if (containsabs(flags, -1)) { return 1; }
+    return 0;
+}
+
+fn containsabs_bool_false() -> int {
+    let flags: bool[] = [false, true];
+    if (containsabs(flags, 0)) { return 1; }
+    return 0;
+}
+
+fn containsabs_empty() -> int {
+    let xs: int[] = [];
+    if (containsabs(xs, 3)) { return 1; }
+    return 0;
+}
+
+fn containsabs_single() -> int {
+    let xs: int[] = [-42];
+    if (containsabs(xs, 42)) { return 1; }
+    return 0;
+}
+
+fn containsabs_zero() -> int {
+    let xs: int[] = [0, -5];
+    if (containsabs(xs, 0)) { return 1; }
+    return 0;
+}
+
+fn containsabs_no_match() -> int {
+    let xs: int[] = [-3, 3];
+    if (containsabs(xs, 4)) { return 1; }
+    return 0;
+}
+
+fn containsabs_int_min_match() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    if (containsabs(xs, -2147483647 - 1)) { return 1; }
+    return 0;
+}
+
+fn containsabs_int_min_vs_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    if (containsabs(xs, 2147483647)) { return 1; }
+    return 0;
+}
+
+fn containsabs_int_max_match() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647];
+    if (containsabs(xs, 2147483647)) { return 1; }
+    return 0;
+}
+
+fn containsabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = 0;
+    if (containsabs(xs, 3)) { v = 1; }
+    return v * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn containsabs_null() -> int {
+    let fresh: int[];
+    if (containsabs(fresh, 3)) { return 1; }
+    return 0;
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2297,5 +2383,18 @@ fn main() -> int {
     print(countabs_int_min_vs_int_max());
     print(countabs_int_max_match());
     print(countabs_original());
+    print(containsabs_test());
+    print(containsabs_sign());
+    print(containsabs_negative());
+    print(containsabs_bool());
+    print(containsabs_bool_false());
+    print(containsabs_empty());
+    print(containsabs_single());
+    print(containsabs_zero());
+    print(containsabs_no_match());
+    print(containsabs_int_min_match());
+    print(containsabs_int_min_vs_int_max());
+    print(containsabs_int_max_match());
+    print(containsabs_original());
     return 0;
 }

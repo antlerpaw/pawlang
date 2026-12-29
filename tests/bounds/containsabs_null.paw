@@ -1,0 +1,7 @@
+let g: int[];
+
+fn main() -> int {
+    if (containsabs(g, 3)) { print("yes"); }
+    print("should-not-reach");
+    return 0;
+}

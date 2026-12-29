@@ -1035,6 +1035,33 @@ long paw_array_countabs(PawArray *a, long v) {
     }
     return count;
 }
+long paw_array_containsabs(PawArray *a, long v) {
+    /* containsabs(arr, value): true if some element of an
+     * int[] (bool[] counts true as 1, false as 0) has
+     * absolute value equal to abs(value), so -3 and 3 both
+     * match value 3 and value -3, and
+     * containsabs(boolarr, -1) is true when some element
+     * is true. Like contains over abs(x) vs abs(value).
+     * The original array is never reordered. Empty is
+     * false, like contains; a null array panics like
+     * contains. Each element and the value are widened to
+     * i64 before abs, so abs(INT_MIN) is 2147483648 in
+     * the i64 intermediate (computed in unsigned long so
+     * there is no signed overflow UB, identically to the
+     * wasm backend), so containsabs([INT_MIN], INT_MIN)
+     * is true and containsabs([INT_MIN], INT_MAX) is
+     * false. */
+    paw_array_check_live(a, "containsabs");
+    unsigned long av = v < 0 ? (unsigned long)(-(v + 1)) + 1UL
+                             : (unsigned long)v;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        if (ax == av) return 1;
+    }
+    return 0;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

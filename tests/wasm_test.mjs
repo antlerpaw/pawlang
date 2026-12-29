@@ -467,7 +467,8 @@ check("arrays main log matches x86-64 parity output", () => {
     "2000000000", "0", "1410065408", "-2147483648", "0",
     "-2147483648", "0", "4497053",
     "2", "1", "3", "2", "1", "1", "0", "1", "2", "1", "1", "2", "2", "197053",
-    "3", "3", "2", "2", "2", "0", "1", "2", "0", "1", "0", "2", "197053"]);
+    "3", "3", "2", "2", "2", "0", "1", "2", "0", "1", "0", "2", "197053",
+    "1", "1", "1", "1", "1", "0", "1", "1", "0", "1", "0", "1", "97053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -896,6 +897,22 @@ check("countabs basic/sign/negative/bool/bool-false/empty/single/zero/no-match/i
   assert.equal(arrays.ex.countabs_int_max_match(), 2);
   assert.equal(arrays.ex.countabs_original(), 197053);
   assert.throws(() => arrays.ex.countabs_null(), WebAssembly.RuntimeError);
+});
+check("containsabs basic/sign/negative/bool/bool-false/empty/single/zero/no-match/int-min-match/int-min-vs-int-max/int-max-match/orig, null trap", () => {
+  assert.equal(arrays.ex.containsabs_test(), 1);
+  assert.equal(arrays.ex.containsabs_sign(), 1);
+  assert.equal(arrays.ex.containsabs_negative(), 1);
+  assert.equal(arrays.ex.containsabs_bool(), 1);
+  assert.equal(arrays.ex.containsabs_bool_false(), 1);
+  assert.equal(arrays.ex.containsabs_empty(), 0);
+  assert.equal(arrays.ex.containsabs_single(), 1);
+  assert.equal(arrays.ex.containsabs_zero(), 1);
+  assert.equal(arrays.ex.containsabs_no_match(), 0);
+  assert.equal(arrays.ex.containsabs_int_min_match(), 1);
+  assert.equal(arrays.ex.containsabs_int_min_vs_int_max(), 0);
+  assert.equal(arrays.ex.containsabs_int_max_match(), 1);
+  assert.equal(arrays.ex.containsabs_original(), 97053);
+  assert.throws(() => arrays.ex.containsabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);
