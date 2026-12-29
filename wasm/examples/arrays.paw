@@ -391,6 +391,31 @@ fn sum_null() -> int {
     return sum(fresh);
 }
 
+fn avg_test() -> int {
+    let xs: int[] = [10, -3, 20, 20];
+    return avg(xs);
+}
+
+fn avg_neg() -> int {
+    let xs: int[] = [-7, 0];
+    return avg(xs);
+}
+
+fn avg_bool() -> int {
+    let flags: bool[] = [true, true, true];
+    return avg(flags);
+}
+
+fn avg_empty() -> int {
+    let xs: int[] = [];
+    return avg(xs);
+}
+
+fn avg_null() -> int {
+    let fresh: int[];
+    return avg(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -439,5 +464,8 @@ fn main() -> int {
     print(sum_test());
     print(sum_bool());
     print(sum_empty());
+    print(avg_test());
+    print(avg_neg());
+    print(avg_bool());
     return 0;
 }

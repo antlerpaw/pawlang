@@ -426,6 +426,20 @@ long paw_array_sum(PawArray *a) {
         total += a->data[i];
     return total;
 }
+long paw_array_avg(PawArray *a) {
+    /* avg(arr) builtin: mean of an int[] (bool[] counts true
+     * as 1, false as 0), integer division truncating toward
+     * zero like /. Empty and null panic: no mean exists. */
+    paw_array_check_live(a, "avg");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: avg on empty array\n");
+        exit(1);
+    }
+    long total = 0;
+    for (long i = 0; i < a->len; i++)
+        total += a->data[i];
+    return total / a->len;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

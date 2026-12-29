@@ -90,7 +90,9 @@ for spec in \
   "contains_null|pawlang: panic: contains on null array" \
   "index_of_null|pawlang: panic: index_of on null array" \
   "count_null|pawlang: panic: count on null array" \
-  "sum_null|pawlang: panic: sum on null array"
+  "sum_null|pawlang: panic: sum on null array" \
+  "avg_null|pawlang: panic: avg on null array" \
+  "avg_empty|pawlang: panic: avg on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then
