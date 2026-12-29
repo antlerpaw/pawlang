@@ -214,6 +214,7 @@ fn builtin_doc(w: string) -> string {
     if (w == "unique") { return "unique(arr) -> int - number of distinct elements of int[] (bool[] true=1, false=0), original not reordered; empty 0, null panic"; }
     if (w == "variance") { return "variance(arr) -> int - population variance of int[] (bool[] true=1, false=0), exact (n*sum(x*x)-sum(x)^2)/(n*n) truncating toward zero, original not reordered, i64 intermediate wraps, result wraps i32; empty and null panic"; }
     if (w == "stddev") { return "stddev(arr) -> int - population standard deviation of int[] (bool[] true=1, false=0), integer floor square root of variance(arr), 0 when variance is 0 or wraps negative, original not reordered; empty and null panic"; }
+    if (w == "rms") { return "rms(arr) -> int - root mean square of int[] (bool[] true=1, false=0), integer floor square root of sum(x*x)/n truncating toward zero, 0 when mean of squares is 0 or wraps negative, original not reordered, i64 intermediate wraps; empty and null panic"; }
     if (w == "char_at") { return "char_at(s: string, i: int) -> int - byte at index"; }
     if (w == "substr") { return "substr(s: string, start: int, len: int) -> string"; }
     if (w == "chr") { return "chr(c: int) -> string - one-byte string"; }
@@ -467,7 +468,7 @@ fn completion_items(text: string) -> string {
     let count: int = 0;
     let words: string[] = ["fn", "let", "if", "else", "while", "return",
         "true", "false", "int", "string", "bool", "void",
-        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev",
+        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev", "rms",
         "char_at",
         "substr", "chr", "int_to_str", "str_to_int", "read_file",
         "write_file", "read_line", "read_bytes", "stdin_eof",

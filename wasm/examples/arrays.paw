@@ -855,6 +855,69 @@ fn stddev_null() -> int {
     return stddev(fresh);
 }
 
+
+fn rms_test() -> int {
+    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];
+    return rms(xs);
+}
+
+fn rms_all_same() -> int {
+    let xs: int[] = [7, 7, 7];
+    return rms(xs);
+}
+
+fn rms_negative() -> int {
+    let xs: int[] = [-5, 5];
+    return rms(xs);
+}
+
+fn rms_bool() -> int {
+    let flags: bool[] = [false, true, false, true];
+    return rms(flags);
+}
+
+fn rms_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return rms(flags);
+}
+
+fn rms_single() -> int {
+    let xs: int[] = [-7];
+    return rms(xs);
+}
+
+fn rms_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return rms(xs);
+}
+
+fn rms_big_wrap() -> int {
+    let xs: int[] = [2000000000, 2000000000, 2000000000];
+    return rms(xs);
+}
+
+fn rms_floor() -> int {
+    let xs: int[] = [1, 2];
+    return rms(xs);
+}
+
+fn rms_original() -> int {
+    let xs: int[] = [9, 1, 9, 1, 3];
+    let v: int = rms(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn rms_empty() -> int {
+    let xs: int[] = [];
+    return rms(xs);
+}
+
+fn rms_null() -> int {
+    let fresh: int[];
+    return rms(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -975,5 +1038,15 @@ fn main() -> int {
     print(stddev_big());
     print(stddev_floor());
     print(stddev_original());
+    print(rms_test());
+    print(rms_all_same());
+    print(rms_negative());
+    print(rms_bool());
+    print(rms_bool_same());
+    print(rms_single());
+    print(rms_big());
+    print(rms_big_wrap());
+    print(rms_floor());
+    print(rms_original());
     return 0;
 }

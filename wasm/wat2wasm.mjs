@@ -82,12 +82,15 @@ const uleb = (n) => {
   return out;
 };
 const sleb = (n) => {
+  // BigInt so i64.const past i32 range (rms hi bound
+  // 2147483648) encodes correctly, not via 32-bit shifts.
   const out = [];
+  let v = BigInt(n);
   let more = true;
   while (more) {
-    let b = n & 0x7f;
-    n >>= 7;
-    if ((n === 0 && !(b & 0x40)) || (n === -1 && (b & 0x40))) more = false;
+    let b = Number(v & 0x7fn);
+    v >>= 7n;
+    if ((v === 0n && !(b & 0x40)) || (v === -1n && (b & 0x40))) more = false;
     else b |= 0x80;
     out.push(b);
   }
