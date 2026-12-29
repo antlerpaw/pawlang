@@ -1235,6 +1235,68 @@ fn minabs_null() -> int {
     return minabs(fresh);
 }
 
+fn argmin_test() -> int {
+    let xs: int[] = [5, 2, 8, 2];
+    return argmin(xs);
+}
+
+fn argmin_all_same() -> int {
+    let xs: int[] = [-7, -7, -7];
+    return argmin(xs);
+}
+
+fn argmin_negative() -> int {
+    let xs: int[] = [-5, 3, -9];
+    return argmin(xs);
+}
+
+fn argmin_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return argmin(flags);
+}
+
+fn argmin_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return argmin(flags);
+}
+
+fn argmin_single() -> int {
+    let xs: int[] = [-7];
+    return argmin(xs);
+}
+
+fn argmin_zero() -> int {
+    let xs: int[] = [5, 0, -1];
+    return argmin(xs);
+}
+
+fn argmin_empty() -> int {
+    let xs: int[] = [];
+    return argmin(xs);
+}
+
+fn argmin_big() -> int {
+    let xs: int[] = [2000000000, -2000000000, 0];
+    return argmin(xs);
+}
+
+fn argmin_int_min() -> int {
+    let xs: int[] = [0, -2147483647 - 1, 5];
+    return argmin(xs);
+}
+
+fn argmin_original() -> int {
+    let xs: int[] = [9, 1, 9, 1, 3];
+    let v: int = argmin(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn argmin_null() -> int {
+    let fresh: int[];
+    return argmin(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1418,5 +1480,15 @@ fn main() -> int {
     print(minabs_big_wrap());
     print(minabs_int_min());
     print(minabs_original());
+    print(argmin_test());
+    print(argmin_all_same());
+    print(argmin_negative());
+    print(argmin_bool());
+    print(argmin_bool_same());
+    print(argmin_single());
+    print(argmin_zero());
+    print(argmin_big());
+    print(argmin_int_min());
+    print(argmin_original());
     return 0;
 }

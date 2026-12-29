@@ -181,6 +181,11 @@ fn main() -> int {
   wasm, and the result wraps in `i32` (a lone `INT_MIN`
   gives `INT_MIN` back); empty and null arrays panic,
   like `avg`),
+  `argmin(arr)` (returns `int`; first index of the
+  smallest element of an `int[]`, and of a `bool[]`
+  counting `true` as `1` and `false` as `0`; ties keep
+  the first index; the original array is not reordered;
+  empty and null arrays panic, like `min`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -284,6 +289,10 @@ fn main() -> int {
   abs(INT_MIN)=2147483648 w posrednim i64, tak samo
   native i wasm, wynik zawija sie w i32 (sam INT_MIN
   daje INT_MIN); pusta i null panika, jak avg.
+  `argmin(arr)` zwraca int: pierwszy indeks
+  najmniejszego elementu int[] (bool[] true=1,
+  false=0); remis trzyma pierwszy indeks; oryginal
+  bez zmian kolejnosci; pusta i null panika, jak min.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -307,6 +316,7 @@ fn main() -> int {
   `meanabs(arr)->int` sum(abs(x))/len trunc0;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;wrapped-neg total signed div trunc0 native=wasm;result i32 wraps;empty|null=panic/trap.
   `maxabs(arr)->int` max(abs(x));bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps;empty|null=panic/trap.
   `minabs(arr)->int` min(abs(x));bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps;empty|null=panic/trap.
+  `argmin(arr)->int` first index of smallest;tie=first;bool true=1 false=0;orig order kept;empty|null=panic/trap.
 
 ## Build and run
 
@@ -538,7 +548,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -594,7 +604,10 @@ original, empty traps) and
 `minabs` the minimum absolute value `min(abs(x))`
 (each element widened to `i64` before `abs`, so
 `abs(INT_MIN)` is `2147483648` there, result wraps in
-`i32`, without reordering the original, empty traps);
+`i32`, without reordering the original, empty traps) and
+`argmin` the first index of the smallest element (ties
+keep the first index, without reordering the original,
+empty traps);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

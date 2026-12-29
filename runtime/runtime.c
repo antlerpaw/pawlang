@@ -762,6 +762,23 @@ long paw_array_minabs(PawArray *a) {
     }
     return (long)(int)best;
 }
+long paw_array_argmin(PawArray *a) {
+    /* argmin(arr): first index of the smallest element of
+     * an int[] (bool[] counts true as 1, false as 0).
+     * Ties keep the first index. Empty and null panic
+     * like min: no smallest element exists. The original
+     * array is never reordered. */
+    paw_array_check_live(a, "argmin");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: argmin on empty array\n");
+        exit(1);
+    }
+    long best = 0;
+    for (long i = 1; i < a->len; i++) {
+        if (a->data[i] < a->data[best]) best = i;
+    }
+    return best;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
