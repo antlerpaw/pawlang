@@ -851,6 +851,45 @@ long paw_array_argminabs(PawArray *a) {
     }
     return best;
 }
+static int paw_ulong_cmp(const void *pa, const void *pb) {
+    unsigned long a = *(const unsigned long *)pa;
+    unsigned long b = *(const unsigned long *)pb;
+    return (a > b) - (a < b);
+}
+long paw_array_medianabs(PawArray *a) {
+    /* medianabs(arr): median of the absolute values of an
+     * int[] (bool[] counts true as 1, false as 0), after
+     * sorting a copy of abs(x), so the original array is
+     * never reordered. Each element is widened to i64
+     * before abs, so abs(INT_MIN) is 2147483648 in the
+     * i64 intermediate (computed in unsigned long so
+     * there is no signed overflow UB, identically to the
+     * wasm backend). Odd length is the middle abs value;
+     * even length is the truncating mean of the two
+     * middle abs values, computed in i64, and the result
+     * wraps in i32, so a lone INT_MIN and [INT_MIN,
+     * INT_MIN] give INT_MIN back and [INT_MIN, 0] gives
+     * 1073741824. Empty and null panic like median. */
+    paw_array_check_live(a, "medianabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: medianabs on empty array\n");
+        exit(1);
+    }
+    unsigned long *copy = paw_xcalloc((size_t)a->len,
+                                      sizeof(unsigned long),
+                                      "medianabs copy");
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        copy[i] = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                        : (unsigned long)x;
+    }
+    qsort(copy, (size_t)a->len, sizeof(unsigned long),
+          paw_ulong_cmp);
+    unsigned long lo = copy[(a->len - 1) / 2];
+    unsigned long hi = copy[a->len / 2];
+    free(copy);
+    return (long)(int)((lo + hi) / 2);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

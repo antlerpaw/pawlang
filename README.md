@@ -213,6 +213,20 @@ fn main() -> int {
   on native and wasm, so `INT_MIN` loses to `0` and
   `INT_MAX` wins over `INT_MIN`; empty and null
   arrays panic, like `minabs`),
+  `medianabs(arr)` (returns `int`; median of the
+  absolute values of an `int[]`, and of a `bool[]`
+  counting `true` as `1` and `false` as `0`; odd
+  length is the middle absolute value, even length is
+  the truncating mean of the two middle absolute
+  values; the original array is not reordered; each
+  element is widened to `i64` before `abs`, so
+  `abs(INT_MIN)` is `2147483648` in the `i64`
+  intermediate, identically on native and wasm, the
+  even mean is computed in `i64` and the result wraps
+  in `i32` (a lone `INT_MIN` and `[INT_MIN, INT_MIN]`
+  give `INT_MIN` back, `[INT_MIN, 0]` gives
+  `1073741824`); empty and null arrays panic, like
+  `median`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -341,6 +355,17 @@ fn main() -> int {
   abs(INT_MIN)=2147483648 w posrednim i64, tak samo
   native i wasm, INT_MIN przegrywa z 0, a INT_MAX
   wygrywa z INT_MIN; pusta i null panika, jak minabs.
+  `medianabs(arr)` zwraca int: mediana wartosci
+  bezwzglednych int[] (bool[] true=1, false=0);
+  nieparzysta dlugosc to srodkowa wartosc bezwzgledna,
+  parzysta to srednia dwoch srodkowych wartosci
+  bezwzglednych (dzielenie w strone zera); oryginal
+  bez zmian kolejnosci; element poszerzany do i64
+  przed abs, wiec abs(INT_MIN)=2147483648 w posrednim
+  i64, tak samo native i wasm, srednia parzysta liczona
+  w i64, wynik zawija sie w i32 (sam INT_MIN i
+  [INT_MIN, INT_MIN] daja INT_MIN, [INT_MIN, 0] daje
+  1073741824); pusta i null panika, jak median.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -368,6 +393,7 @@ fn main() -> int {
   `argmax(arr)->int` first index of largest;tie=first;bool true=1 false=0;orig order kept;empty|null=panic/trap.
   `argmaxabs(arr)->int` first index of largest abs(x);tie=first;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648 wins over INT_MAX;empty|null=panic/trap.
   `argminabs(arr)->int` first index of smallest abs(x);tie=first;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648 loses to 0, INT_MAX wins over INT_MIN;empty|null=panic/trap.
+  `medianabs(arr)->int` median of abs(x);odd=middle abs;even=trunc mean of 2 middle abs in i64;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN]=INT_MIN, [INT_MIN,INT_MIN]=INT_MIN, [INT_MIN,0]=1073741824);empty|null=panic/trap.
 
 ## Build and run
 
@@ -549,6 +575,9 @@ Checked, with a panic on violation:
   `argminabs` on a null or empty array
   (`pawlang: panic: argminabs on null array` /
   `pawlang: panic: argminabs on empty array`),
+  `medianabs` on a null or empty array
+  (`pawlang: panic: medianabs on null array` /
+  `pawlang: panic: medianabs on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -606,7 +635,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -679,6 +708,15 @@ smallest absolute value (each element widened to
 `i64` before `abs`, so `abs(INT_MIN)` is `2147483648`
 there, so `INT_MIN` loses to `0` and `INT_MAX` wins
 over `INT_MIN`, ties keep the first index, without
+reordering the original, empty traps) and
+`medianabs` the median of the absolute values (odd
+length the middle absolute value, even length the
+truncating mean of the two middle absolute values
+computed in `i64`, each element widened to `i64`
+before `abs`, so `abs(INT_MIN)` is `2147483648`
+there and the result wraps in `i32`, so a lone
+`INT_MIN` and `[INT_MIN, INT_MIN]` give `INT_MIN`
+back and `[INT_MIN, 0]` gives `1073741824`, without
 reordering the original, empty traps);
 null/out-of-bounds
 traps) with

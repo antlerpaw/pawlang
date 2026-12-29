@@ -1493,6 +1493,82 @@ fn argminabs_null() -> int {
     return argminabs(fresh);
 }
 
+fn medianabs_test() -> int {
+    let xs: int[] = [30, -10, 20, 20, -5];
+    return medianabs(xs);
+}
+
+fn medianabs_even() -> int {
+    let xs: int[] = [10, -3, 20, -20];
+    return medianabs(xs);
+}
+
+fn medianabs_even_trunc() -> int {
+    let xs: int[] = [-7, 0];
+    return medianabs(xs);
+}
+
+fn medianabs_even_mixed() -> int {
+    let xs: int[] = [-1, 2];
+    return medianabs(xs);
+}
+
+fn medianabs_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return medianabs(flags);
+}
+
+fn medianabs_bool_even() -> int {
+    let flags: bool[] = [false, true];
+    return medianabs(flags);
+}
+
+fn medianabs_single() -> int {
+    let xs: int[] = [-42];
+    return medianabs(xs);
+}
+
+fn medianabs_zero() -> int {
+    let xs: int[] = [0, 0, 0];
+    return medianabs(xs);
+}
+
+fn medianabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return medianabs(xs);
+}
+
+fn medianabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return medianabs(xs);
+}
+
+fn medianabs_int_min_pair() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return medianabs(xs);
+}
+
+fn medianabs_int_min_zero() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return medianabs(xs);
+}
+
+fn medianabs_original() -> int {
+    let xs: int[] = [30, -10, 20];
+    let v: int = medianabs(xs);
+    return v * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn medianabs_empty() -> int {
+    let xs: int[] = [];
+    return medianabs(xs);
+}
+
+fn medianabs_null() -> int {
+    let fresh: int[];
+    return medianabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1718,5 +1794,18 @@ fn main() -> int {
     print(argminabs_int_max());
     print(argminabs_int_min());
     print(argminabs_original());
+    print(medianabs_test());
+    print(medianabs_even());
+    print(medianabs_even_trunc());
+    print(medianabs_even_mixed());
+    print(medianabs_bool());
+    print(medianabs_bool_even());
+    print(medianabs_single());
+    print(medianabs_zero());
+    print(medianabs_big());
+    print(medianabs_int_min_single());
+    print(medianabs_int_min_pair());
+    print(medianabs_int_min_zero());
+    print(medianabs_original());
     return 0;
 }

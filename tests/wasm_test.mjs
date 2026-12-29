@@ -454,7 +454,9 @@ check("arrays main log matches x86-64 parity output", () => {
     "1", "1", "191913", "2", "0", "1", "0", "0", "0",
     "0", "0", "1", "91913", "1", "0", "2", "1", "0", "0",
     "0", "0", "1", "1", "101913", "3", "0", "1", "0", "0", "0",
-    "0", "2", "0", "1", "1913"]);
+    "0", "2", "0", "1", "1913", "20", "15", "3", "1", "1",
+    "0", "42", "0", "2000000000", "-2147483648",
+    "-2147483648", "1073741824", "2029920"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -774,6 +776,23 @@ check("argminabs first-index/tie/negative/bool/single/zero/big/int-max-beats-int
   assert.equal(arrays.ex.argminabs_original(), 1913);
   assert.throws(() => arrays.ex.argminabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.argminabs_null(), WebAssembly.RuntimeError);
+});
+check("medianabs odd/even-trunc/bool/single/zero/big/int-min-single-wrap/int-min-pair-wrap/int-min-zero/orig, empty/null trap", () => {
+  assert.equal(arrays.ex.medianabs_test(), 20);
+  assert.equal(arrays.ex.medianabs_even(), 15);
+  assert.equal(arrays.ex.medianabs_even_trunc(), 3);
+  assert.equal(arrays.ex.medianabs_even_mixed(), 1);
+  assert.equal(arrays.ex.medianabs_bool(), 1);
+  assert.equal(arrays.ex.medianabs_bool_even(), 0);
+  assert.equal(arrays.ex.medianabs_single(), 42);
+  assert.equal(arrays.ex.medianabs_zero(), 0);
+  assert.equal(arrays.ex.medianabs_big(), 2000000000);
+  assert.equal(arrays.ex.medianabs_int_min_single(), -2147483648);
+  assert.equal(arrays.ex.medianabs_int_min_pair(), -2147483648);
+  assert.equal(arrays.ex.medianabs_int_min_zero(), 1073741824);
+  assert.equal(arrays.ex.medianabs_original(), 2029920);
+  assert.throws(() => arrays.ex.medianabs_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.medianabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

@@ -612,6 +612,7 @@ fn init_builtins() -> void {
     builtin("argmax", "n", 1, "paw_array_argmax");
     builtin("argmaxabs", "n", 1, "paw_array_argmaxabs");
     builtin("argminabs", "n", 1, "paw_array_argminabs");
+    builtin("medianabs", "n", 1, "paw_array_medianabs");
     builtin("arg_count", "", 1, "paw_arg_count");
     builtin("arg", "i", 2, "paw_arg");
     builtin("read_line", "", 2, "paw_read_line");
