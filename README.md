@@ -172,6 +172,15 @@ fn main() -> int {
   wasm, and the result wraps in `i32` (a lone `INT_MIN`
   gives `INT_MIN` back); empty and null arrays panic,
   like `avg`),
+  `minabs(arr)` (returns `int`; minimum absolute value
+  of an `int[]`, and of a `bool[]` counting `true` as
+  `1` and `false` as `0`, as `min(abs(x))`; the original
+  array is not reordered; each element is widened to
+  `i64` before `abs`, so `abs(INT_MIN)` is `2147483648`
+  in the `i64` intermediate, identically on native and
+  wasm, and the result wraps in `i32` (a lone `INT_MIN`
+  gives `INT_MIN` back); empty and null arrays panic,
+  like `avg`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -268,6 +277,13 @@ fn main() -> int {
   abs(INT_MIN)=2147483648 w posrednim i64, tak samo
   native i wasm, wynik zawija sie w i32 (sam INT_MIN
   daje INT_MIN); pusta i null panika, jak avg.
+  `minabs(arr)` zwraca int: najmniejsza wartosc
+  bezwzgledna int[] (bool[] true=1, false=0),
+  min(abs(x)); oryginal bez zmian kolejnosci; element
+  poszerzany do i64 przed abs, wiec
+  abs(INT_MIN)=2147483648 w posrednim i64, tak samo
+  native i wasm, wynik zawija sie w i32 (sam INT_MIN
+  daje INT_MIN); pusta i null panika, jak avg.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -290,6 +306,7 @@ fn main() -> int {
   `sumabs(arr)->int` sum(abs(x));bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;result i32 wraps;empty=0;null=panic/trap.
   `meanabs(arr)->int` sum(abs(x))/len trunc0;bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;wrapped-neg total signed div trunc0 native=wasm;result i32 wraps;empty|null=panic/trap.
   `maxabs(arr)->int` max(abs(x));bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps;empty|null=panic/trap.
+  `minabs(arr)->int` min(abs(x));bool true=1 false=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps;empty|null=panic/trap.
 
 ## Build and run
 
@@ -461,6 +478,9 @@ Checked, with a panic on violation:
   `maxabs` on a null or empty array
   (`pawlang: panic: maxabs on null array` /
   `pawlang: panic: maxabs on empty array`),
+  `minabs` on a null or empty array
+  (`pawlang: panic: minabs on null array` /
+  `pawlang: panic: minabs on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -518,7 +538,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -568,6 +588,10 @@ wrapped-negative total still divides truncating toward
 zero, result wraps in `i32`, without reordering the
 original, empty traps) and
 `maxabs` the maximum absolute value `max(abs(x))`
+(each element widened to `i64` before `abs`, so
+`abs(INT_MIN)` is `2147483648` there, result wraps in
+`i32`, without reordering the original, empty traps) and
+`minabs` the minimum absolute value `min(abs(x))`
 (each element widened to `i64` before `abs`, so
 `abs(INT_MIN)` is `2147483648` there, result wraps in
 `i32`, without reordering the original, empty traps);

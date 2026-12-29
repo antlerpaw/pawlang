@@ -567,6 +567,7 @@ fn expr_type(e: int) -> int {
             n == "variance" || n == "stddev" || n == "rms" ||
             n == "sumsq" || n == "sumabs" || n == "meanabs" ||
             n == "maxabs" ||
+            n == "minabs" ||
             n == "char_at" ||
             n == "write_file" ||
             n == "arg_count" || n == "str_to_int" || n == "exec") { return 1; }
@@ -672,6 +673,7 @@ fn gen_call(e: int) -> void {
     if (n == "sumabs") { sym = "paw_array_sumabs"; }
     if (n == "meanabs") { sym = "paw_array_meanabs"; }
     if (n == "maxabs") { sym = "paw_array_maxabs"; }
+    if (n == "minabs") { sym = "paw_array_minabs"; }
     if (n == "arg_count") { sym = "paw_arg_count"; }
     if (n == "arg") { sym = "paw_arg"; }
     if (n == "read_line") { sym = "paw_read_line"; }

@@ -1167,6 +1167,74 @@ fn maxabs_null() -> int {
     return maxabs(fresh);
 }
 
+
+fn minabs_test() -> int {
+    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];
+    return minabs(xs);
+}
+
+fn minabs_all_same() -> int {
+    let xs: int[] = [-7, -7, -7];
+    return minabs(xs);
+}
+
+fn minabs_negative() -> int {
+    let xs: int[] = [-5, 3];
+    return minabs(xs);
+}
+
+fn minabs_bool() -> int {
+    let flags: bool[] = [false, true, false, true];
+    return minabs(flags);
+}
+
+fn minabs_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return minabs(flags);
+}
+
+fn minabs_single() -> int {
+    let xs: int[] = [-7];
+    return minabs(xs);
+}
+
+fn minabs_zero() -> int {
+    let xs: int[] = [-5, 0, 3];
+    return minabs(xs);
+}
+
+fn minabs_empty() -> int {
+    let xs: int[] = [];
+    return minabs(xs);
+}
+
+fn minabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return minabs(xs);
+}
+
+fn minabs_big_wrap() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return minabs(xs);
+}
+
+fn minabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return minabs(xs);
+}
+
+fn minabs_original() -> int {
+    let xs: int[] = [9, 1, 9, 1, 3];
+    let v: int = minabs(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn minabs_null() -> int {
+    let fresh: int[];
+    return minabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1339,5 +1407,16 @@ fn main() -> int {
     print(maxabs_big_wrap());
     print(maxabs_int_min());
     print(maxabs_original());
+    print(minabs_test());
+    print(minabs_all_same());
+    print(minabs_negative());
+    print(minabs_bool());
+    print(minabs_bool_same());
+    print(minabs_single());
+    print(minabs_zero());
+    print(minabs_big());
+    print(minabs_big_wrap());
+    print(minabs_int_min());
+    print(minabs_original());
     return 0;
 }
