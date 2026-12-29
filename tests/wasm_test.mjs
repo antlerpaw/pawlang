@@ -442,7 +442,9 @@ check("arrays main log matches x86-64 parity output", () => {
     "0", "0", "0", "1", "151513", "5", "7", "5", "0",
     "1", "7", "2000000000", "0", "1", "591913", "232",
     "147", "50", "2", "3", "49", "0", "991952896",
-    "-659554304", "17391913"]);
+    "-659554304", "17391913", "40", "21", "10", "2",
+    "3", "7", "0", "-294967296", "1705032704",
+    "-2147483648", "2391913"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -646,6 +648,20 @@ check("sumsq sum-of-squares/same/negative/bool/single/empty/big/wrap/orig, null 
   assert.equal(arrays.ex.sumsq_big_wrap(), -659554304);
   assert.equal(arrays.ex.sumsq_original(), 17391913);
   assert.throws(() => arrays.ex.sumsq_null(), WebAssembly.RuntimeError);
+});
+check("sumabs sum-of-absolute-values/same/negative/bool/single/empty/big/wrap/int-min/orig, null trap", () => {
+  assert.equal(arrays.ex.sumabs_test(), 40);
+  assert.equal(arrays.ex.sumabs_all_same(), 21);
+  assert.equal(arrays.ex.sumabs_negative(), 10);
+  assert.equal(arrays.ex.sumabs_bool(), 2);
+  assert.equal(arrays.ex.sumabs_bool_same(), 3);
+  assert.equal(arrays.ex.sumabs_single(), 7);
+  assert.equal(arrays.ex.sumabs_empty(), 0);
+  assert.equal(arrays.ex.sumabs_big(), -294967296);
+  assert.equal(arrays.ex.sumabs_big_wrap(), 1705032704);
+  assert.equal(arrays.ex.sumabs_int_min(), -2147483648);
+  assert.equal(arrays.ex.sumabs_original(), 2391913);
+  assert.throws(() => arrays.ex.sumabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

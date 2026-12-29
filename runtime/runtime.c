@@ -666,6 +666,26 @@ long paw_array_sumsq(PawArray *a) {
     }
     return (long)(int)total;
 }
+long paw_array_sumabs(PawArray *a) {
+    /* sumabs(arr): sum of absolute values of an int[]
+     * (bool[] counts true as 1, false as 0). Empty is 0; a
+     * null array panics like sum/unique/sumsq. The original
+     * array is never reordered. Each element is widened to
+     * i64 before abs, so abs(INT_MIN) is 2147483648 in the
+     * i64 intermediate (which wraps identically to the wasm
+     * backend, computed in unsigned long so there is no
+     * signed overflow UB), and the result wraps in i32, so
+     * a lone INT_MIN gives INT_MIN back. */
+    paw_array_check_live(a, "sumabs");
+    unsigned long total = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        total += ax;
+    }
+    return (long)(int)total;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

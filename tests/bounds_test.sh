@@ -111,7 +111,8 @@ for spec in \
   "stddev_empty|pawlang: panic: stddev on empty array" \
   "rms_null|pawlang: panic: rms on null array" \
   "rms_empty|pawlang: panic: rms on empty array" \
-  "sumsq_null|pawlang: panic: sumsq on null array"
+  "sumsq_null|pawlang: panic: sumsq on null array" \
+  "sumabs_null|pawlang: panic: sumabs on null array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

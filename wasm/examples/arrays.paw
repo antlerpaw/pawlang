@@ -975,6 +975,68 @@ fn sumsq_null() -> int {
     return sumsq(fresh);
 }
 
+fn sumabs_test() -> int {
+    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];
+    return sumabs(xs);
+}
+
+fn sumabs_all_same() -> int {
+    let xs: int[] = [-7, -7, -7];
+    return sumabs(xs);
+}
+
+fn sumabs_negative() -> int {
+    let xs: int[] = [-5, 5];
+    return sumabs(xs);
+}
+
+fn sumabs_bool() -> int {
+    let flags: bool[] = [false, true, false, true];
+    return sumabs(flags);
+}
+
+fn sumabs_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return sumabs(flags);
+}
+
+fn sumabs_single() -> int {
+    let xs: int[] = [-7];
+    return sumabs(xs);
+}
+
+fn sumabs_empty() -> int {
+    let xs: int[] = [];
+    return sumabs(xs);
+}
+
+fn sumabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return sumabs(xs);
+}
+
+fn sumabs_big_wrap() -> int {
+    let xs: int[] = [2000000000, 2000000000, 2000000000];
+    return sumabs(xs);
+}
+
+fn sumabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return sumabs(xs);
+}
+
+fn sumabs_original() -> int {
+    let xs: int[] = [9, 1, 9, 1, 3];
+    let v: int = sumabs(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn sumabs_null() -> int {
+    let fresh: int[];
+    return sumabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1115,5 +1177,16 @@ fn main() -> int {
     print(sumsq_big());
     print(sumsq_big_wrap());
     print(sumsq_original());
+    print(sumabs_test());
+    print(sumabs_all_same());
+    print(sumabs_negative());
+    print(sumabs_bool());
+    print(sumabs_bool_same());
+    print(sumabs_single());
+    print(sumabs_empty());
+    print(sumabs_big());
+    print(sumabs_big_wrap());
+    print(sumabs_int_min());
+    print(sumabs_original());
     return 0;
 }
