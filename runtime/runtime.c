@@ -1169,6 +1169,46 @@ long paw_array_stddevabs(PawArray *a) {
     }
     return lo;
 }
+long paw_array_rmsabs(PawArray *a) {
+    /* rmsabs(arr): floor(sqrt(sum(abs(x)^2)/n)) exactly
+     * like rms over squares of absolute values, division
+     * truncating toward zero; mean <= 0 (zero, or a
+     * wrapped-negative big case) gives 0, so
+     * rmsabs([-3, 4])=3, rmsabs([3, 4])=3,
+     * rmsabs([-5])=5, rmsabs([0, 0])=0 and a mixed
+     * bool[] is 0 while [true, true] is 1. Each element
+     * is widened to i64 before abs, so
+     * abs(INT_MIN)=2147483648, i64 intermediates wrap
+     * like rms, and the result wraps in i32, so
+     * rmsabs([INT_MIN])=INT_MIN (sqrt(2^62)=2147483648
+     * wraps), rmsabs([INT_MAX, 0])=1518500249 and
+     * rmsabs([INT_MIN, 0])=1518500249. Bool[] true=1,
+     * false=0. Original never reordered. Empty and null
+     * panic like rms. Unsigned i64 intermediates wrap
+     * like wasm. */
+    paw_array_check_live(a, "rmsabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: rmsabs on empty array\n");
+        exit(1);
+    }
+    unsigned long sumsq = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        sumsq += ax * ax;
+    }
+    long mean = (long)sumsq / a->len;
+    if (mean <= 0) return 0;
+    long lo = 0;
+    long hi = 2147483648L;
+    while (lo < hi) {
+        long mid = (lo + hi + 1) / 2;
+        if (mid * mid <= mean) lo = mid;
+        else hi = mid - 1;
+    }
+    return (long)(int)lo;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

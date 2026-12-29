@@ -2340,6 +2340,87 @@ fn stddevabs_null() -> int {
     return stddevabs(fresh);
 }
 
+fn rmsabs_test() -> int {
+    let xs: int[] = [0, -4, 4, 8];
+    return rmsabs(xs);
+}
+
+fn rmsabs_sign() -> int {
+    let xs: int[] = [-3, 4];
+    return rmsabs(xs);
+}
+
+fn rmsabs_positive() -> int {
+    let xs: int[] = [3, 4];
+    return rmsabs(xs);
+}
+
+fn rmsabs_negative() -> int {
+    let xs: int[] = [-1, -2, -3, -4];
+    return rmsabs(xs);
+}
+
+fn rmsabs_bool() -> int {
+    let flags: bool[] = [true, false];
+    return rmsabs(flags);
+}
+
+fn rmsabs_bool_same() -> int {
+    let flags: bool[] = [true, true];
+    return rmsabs(flags);
+}
+
+fn rmsabs_single() -> int {
+    let xs: int[] = [-5];
+    return rmsabs(xs);
+}
+
+fn rmsabs_floor() -> int {
+    let xs: int[] = [1, 2];
+    return rmsabs(xs);
+}
+
+fn rmsabs_zero() -> int {
+    let xs: int[] = [0, 0];
+    return rmsabs(xs);
+}
+
+fn rmsabs_big_wrap() -> int {
+    let xs: int[] = [2000000000, 2000000000, 2000000000];
+    return rmsabs(xs);
+}
+
+fn rmsabs_int_max() -> int {
+    let xs: int[] = [2147483647, 0];
+    return rmsabs(xs);
+}
+
+fn rmsabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return rmsabs(xs);
+}
+
+fn rmsabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return rmsabs(xs);
+}
+
+fn rmsabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = rmsabs(xs);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn rmsabs_empty() -> int {
+    let xs: int[] = [];
+    return rmsabs(xs);
+}
+
+fn rmsabs_null() -> int {
+    let fresh: int[];
+    return rmsabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());

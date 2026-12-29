@@ -1,0 +1,7 @@
+let g: int[];
+
+fn main() -> int {
+    print(rmsabs(g));
+    print("should-not-reach");
+    return 0;
+}

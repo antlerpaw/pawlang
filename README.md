@@ -365,6 +365,25 @@ fn main() -> int {
   `stddevabs([INT_MAX, 0])` is `0` because
   `varianceabs` there wraps to `-1073741824`; empty
   and null arrays panic, like `stddev`),
+  `rmsabs(arr)` (returns `int`; root mean square of the
+  absolute values of an `int[]`, and of a `bool[]`
+  counting `true` as `1` and `false` as `0`, as the
+  integer floor square root of `sum(abs(x)^2)/n` with
+  division truncating toward zero exactly like `rms`,
+  so `rmsabs([-3, 4])` is `3`, `rmsabs([3, 4])` is
+  `3`, `rmsabs([-5])` is `5` and `rmsabs([0, 0])` is
+  `0` while a mixed `bool[]` is `0` and
+  `rmsabs([true, true])` is `1`, and it is `0` when
+  the mean of squares is `0` or wraps negative on a
+  big array; the original array is not reordered; each
+  element is widened to `i64` before `abs`, so
+  `abs(INT_MIN)` is `2147483648` in the `i64`
+  intermediate, `i64` intermediates wrap identically
+  on native and wasm like `rms` and the result wraps
+  in `i32`, so `rmsabs([INT_MIN])` is `INT_MIN`,
+  `rmsabs([INT_MAX, 0])` is `1518500249` and
+  `rmsabs([INT_MIN, 0])` is `1518500249`; empty and
+  null arrays panic, like `rms`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -622,6 +641,23 @@ fn main() -> int {
   stddevabs([INT_MAX,0])=0, bo varianceabs zawija
   tam do -1073741824; pusta i null panika, jak
   stddev.
+  `rmsabs(arr)` zwraca int: pierwiastek ze sredniej
+  kwadratow wartosci bezwzglednych int[] (bool[]
+  true=1, false=0), calkowity pierwiastek w dol
+  z sum(abs(x)^2)/n z dzieleniem obcinajacym do zera
+  dokladnie jak rms, wiec rmsabs([-3,4])=3,
+  rmsabs([3,4])=3, rmsabs([-5])=5 a rmsabs([0,0])=0,
+  mieszany bool[] daje 0 a rmsabs([true,true])=1,
+  i 0 gdy srednia kwadratow jest 0 albo zawija sie
+  ujemnie na duzej tablicy; oryginal bez zmian
+  kolejnosci; element poszerzany do i64 przed abs,
+  wiec abs(INT_MIN)=2147483648 w posrednim i64,
+  posrednie i64 zawijaja tak samo native i wasm jak
+  rms a wynik zawija w i32, wiec
+  rmsabs([INT_MIN])=INT_MIN,
+  rmsabs([INT_MAX,0])=1518500249 a
+  rmsabs([INT_MIN,0])=1518500249; pusta i null
+  panika, jak rms.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -660,6 +696,8 @@ fn main() -> int {
   `lastindexofabs(arr,v)->int` last i abs(x)==abs(v)|-1;-3+3 match 3 and -3;bool true=1 false=0, v=-1 finds last true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN,0,INT_MIN],INT_MIN=2; [INT_MIN],INT_MAX=-1);empty=-1;null=panic/trap.
   `varianceabs(arr)->int` population var of abs(x);(n*sum(ax*ax)-sum(ax)^2)/(n*n) trunc0;-3+3 together ([-3,3]=0);bool true=1 false=0 mixed=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;result i32 wraps ([INT_MIN,0]=0, [INT_MAX,0]=-1073741824);empty|null=panic/trap.
   `stddevabs(arr)->int` population;floor sqrt(varianceabs) like stddev/variance;var wraps i32 first, var<=0=0;-3+3 together ([-3,3]=0,[0,4]=2,[0,2]=1);bool true=1 false=0 mixed=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps ([INT_MIN,0]=0,[INT_MAX,0]=0 var wraps neg);empty|null=panic/trap.
+
+  `rmsabs(arr)->int` floor sqrt(sum(abs(x)^2)/n trunc0) like rms;mean<=0=0;[-3,4]=3,[3,4]=3,[-5]=5,[0,0]=0;bool true=1 false=0 mixed=0,[true,true]=1;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;result i32 wraps ([INT_MIN]=INT_MIN,[INT_MAX,0]=1518500249,[INT_MIN,0]=1518500249);empty|null=panic/trap.
 
 ## Build and run
 
@@ -874,6 +912,9 @@ Checked, with a panic on violation:
   `stddevabs` on a null or empty array
   (`pawlang: panic: stddevabs on null array` /
   `pawlang: panic: stddevabs on empty array`),
+  `rmsabs` on a null or empty array
+  (`pawlang: panic: rmsabs on null array` /
+  `pawlang: panic: rmsabs on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -931,7 +972,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`/`rmsabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -1089,7 +1130,20 @@ that variance exactly like `stddev` over `variance`
 count together so `[-3, 3]` is `0`, `[0, 4]` is `2`
 and `[0, 2]` is `1`, the variance wraps in `i32`
 first and `0` or negative gives `0`, without
-reordering the original, empty/null trap);
+reordering the original, empty/null trap) and
+`rmsabs` the root mean square of the absolute
+values as the integer floor square root of
+`sum(abs(x)^2)/n` truncating toward zero exactly
+like `rms` (each element widened to `i64` before
+`abs`, so `abs(INT_MIN)` is `2147483648` there,
+`[-3, 4]` is `3`, `[3, 4]` is `3`, `[-5]` is `5`,
+`[0, 0]` is `0`, mixed `bool[]` is `0` and
+`[true, true]` is `1`, `0` when the mean of squares
+is `0` or wraps negative, `i64` intermediates wrap
+like `rms` and the result wraps in `i32` so
+`[INT_MIN]` is `INT_MIN`, `[INT_MAX, 0]` is
+`1518500249` and `[INT_MIN, 0]` is `1518500249`,
+without reordering the original, empty/null trap);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
