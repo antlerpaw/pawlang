@@ -486,7 +486,7 @@ static int expr_type(Node *e) {
             !strcmp(n, "avg") || !strcmp(n, "median") ||
             !strcmp(n, "product") || !strcmp(n, "min") ||
             !strcmp(n, "max") || !strcmp(n, "range") ||
-            !strcmp(n, "mode") ||
+            !strcmp(n, "mode") || !strcmp(n, "unique") ||
             !strcmp(n, "char_at") ||
             !strcmp(n, "write_file") || !strcmp(n, "arg_count") ||
             !strcmp(n, "str_to_int") || !strcmp(n, "exec")) return 1;
@@ -572,6 +572,7 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "max")) sym = "paw_array_max";
     else if (!strcmp(n, "range")) sym = "paw_array_range";
     else if (!strcmp(n, "mode")) sym = "paw_array_mode";
+    else if (!strcmp(n, "unique")) sym = "paw_array_unique";
     else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
     else if (!strcmp(n, "arg")) sym = "paw_arg";
     else if (!strcmp(n, "read_line")) sym = "paw_read_line";

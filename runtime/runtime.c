@@ -555,6 +555,21 @@ long paw_array_mode(PawArray *a) {
     }
     return best;
 }
+long paw_array_unique(PawArray *a) {
+    /* unique(arr) builtin: number of distinct elements of
+     * an int[] (bool[] counts true as 1, false as 0, so at
+     * most 2). Empty is 0; a null array panics like sum.
+     * The original array is never reordered. */
+    paw_array_check_live(a, "unique");
+    long count = 0;
+    for (long i = 0; i < a->len; i++) {
+        int seen = 0;
+        for (long j = 0; j < i; j++)
+            if (a->data[j] == a->data[i]) seen = 1;
+        if (!seen) count++;
+    }
+    return count;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

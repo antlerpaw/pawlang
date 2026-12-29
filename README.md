@@ -108,6 +108,11 @@ fn main() -> int {
   `false` as `0`; a tie resolves to the smallest value
   among the most frequent, the original array is not
   reordered; empty and null arrays panic),
+  `unique(arr)` (returns `int`; number of distinct
+  elements of an `int[]`, and of a `bool[]` counting
+  `true` as `1` and `false` as `0`, so at most `2`; the
+  original array is not reordered; empty is `0`, a null
+  array panics),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -151,6 +156,10 @@ fn main() -> int {
   (bool[] true=1, false=0); remis daje najmniejsza
   wartosc sposrod najczestszych, oryginal bez zmian
   kolejnosci; pusta i null panika.
+  `unique(arr)` zwraca int: liczba roznych elementow
+  int[] (bool[] true=1, false=0, wiec co najwyzej 2);
+  oryginal bez zmian kolejnosci; pusta daje 0, null
+  panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -165,6 +174,7 @@ fn main() -> int {
   `max(arr)->int` largest;bool true=1 false=0;empty|null=panic/trap.
   `range(arr)->int` max-min;bool true=1 false=0;empty|null=panic/trap;overflow wraps.
   `mode(arr)->int` most frequent;tie=smallest;bool true=1 false=0;orig order kept;empty|null=panic/trap.
+  `unique(arr)->int` distinct count;bool true=1 false=0 max2;orig order kept;empty=0;null=panic/trap.
 
 ## Build and run
 
@@ -315,6 +325,8 @@ Checked, with a panic on violation:
   `mode` on a null or empty array
   (`pawlang: panic: mode on null array` /
   `pawlang: panic: mode on empty array`),
+  `unique` on a null array
+  (`pawlang: panic: unique on null array`; empty is `0`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -372,7 +384,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -390,7 +402,9 @@ overflow wraps in i32), `min` the smallest
 largest `int[]`/`bool[]` element (empty traps) and
 `range` max minus min (empty traps, overflow wraps) and
 `mode` the most frequent element, tie smallest, without
-reordering the original (empty traps);
+reordering the original (empty traps) and `unique` the
+number of distinct elements without reordering the
+original (empty 0);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
