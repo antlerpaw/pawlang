@@ -337,6 +337,40 @@ fn index_of_null() -> int {
     return index_of(fresh, 7);
 }
 
+fn count_test() -> int {
+    let xs: int[] = [10, 20, 30, 20, 20];
+    return count(xs, 20) * 100 + count(xs, 10) * 10 + count(xs, 99);
+}
+
+fn count_string() -> int {
+    let ws: string[] = ["antler", "paw", "labs", "paw"];
+    let probe: string = "pa" + "w";
+    return count(ws, probe) * 100 + count(ws, "labs") * 10 +
+        count(ws, "deer");
+}
+
+fn count_bool() -> int {
+    let flags: bool[] = [true, false, true, true];
+    return count(flags, true) * 10 + count(flags, false);
+}
+
+fn count_nested() -> int {
+    let row: int[] = [2, 3];
+    let rows: int[][] = [[1], row, row];
+    let other: int[] = [2, 3];
+    return count(rows, row) * 10 + count(rows, other);
+}
+
+fn count_empty() -> int {
+    let xs: int[] = [];
+    return count(xs, 7);
+}
+
+fn count_null() -> int {
+    let fresh: int[];
+    return count(fresh, 7);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -377,5 +411,10 @@ fn main() -> int {
     print(index_of_bool());
     print(index_of_nested());
     print(index_of_empty());
+    print(count_test());
+    print(count_string());
+    print(count_bool());
+    print(count_nested());
+    print(count_empty());
     return 0;
 }

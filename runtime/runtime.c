@@ -398,6 +398,24 @@ long paw_array_index_of_str(PawArray *a, const char *v) {
         if (paw_str_eq((const char *)a->data[i], v)) return i;
     return -1;
 }
+long paw_array_count(PawArray *a, long v) {
+    /* count(arr, v) builtin: number of elements equal to v.
+     * Word equality like contains: int/bool by value, nested
+     * arrays by identity. Empty is 0; null panics. */
+    paw_array_check_live(a, "count");
+    long n = 0;
+    for (long i = 0; i < a->len; i++)
+        if (a->data[i] == v) n++;
+    return n;
+}
+long paw_array_count_str(PawArray *a, const char *v) {
+    /* count on string[] compares contents, like contains. */
+    paw_array_check_live(a, "count");
+    long n = 0;
+    for (long i = 0; i < a->len; i++)
+        if (paw_str_eq((const char *)a->data[i], v)) n++;
+    return n;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

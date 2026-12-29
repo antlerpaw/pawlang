@@ -640,7 +640,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "div_u" || n == "rem_u" || n == "str_ptr" ||
            n == "len" || n == "push" || n == "pop" || n == "remove" ||
            n == "insert" || n == "reverse" || n == "contains" ||
-           n == "index_of" ||
+           n == "index_of" || n == "count" ||
            n == "exit" ||
            n == "char_at" || n == "substr" || n == "str_from_buf" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
@@ -683,6 +683,7 @@ fn expr_type(e: int) -> int {
             n == "peek8" || n == "timer_now_s" || n == "timer_ms" ||
             n == "shr_u" || n == "div_u" || n == "rem_u" ||
             n == "str_ptr" || n == "len" || n == "index_of" ||
+            n == "count" ||
             n == "char_at" ||
             n == "str_to_int" || n == "arg_count" ||
             n == "write_file" || n == "exec") { return 1; }
@@ -859,6 +860,21 @@ fn gen_call(e: int) -> void {
             emit("    call $__arr_index_of_str");
         } else {
             emit("    call $__arr_index_of");
+        }
+        return;
+    }
+    if (n == "count") {
+        if (node_a[e] < 0 || expr_type(node_a[e]) < 10 ||
+            node_next[node_a[e]] < 0 ||
+            node_next[node_next[node_a[e]]] >= 0) {
+            die("wasm backend: count(array, value) needs an array " +
+                "and one value");
+        }
+        gen_args(node_a[e]);
+        if (expr_type(node_a[e]) == 12) {
+            emit("    call $__arr_count_str");
+        } else {
+            emit("    call $__arr_count");
         }
         return;
     }
@@ -1931,6 +1947,96 @@ fn gen_runtime() -> void {
         "    end",
         "    end",
         "    i32.const -1",
+        "    return",
+        "  )",
+        "  (func $__arr_count (param i32 i32) (result i32)",
+        "    (local i32 i32)",
+        "    local.get 0",
+        "    i32.eqz",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    i32.const 0",
+        "    local.set 2",
+        "    i32.const 0",
+        "    local.set 3",
+        "    block",
+        "    loop",
+        "    local.get 2",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.ge_s",
+        "    br_if 1",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 2",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 1",
+        "    i32.eq",
+        "    if",
+        "    local.get 3",
+        "    i32.const 1",
+        "    i32.add",
+        "    local.set 3",
+        "    end",
+        "    local.get 2",
+        "    i32.const 1",
+        "    i32.add",
+        "    local.set 2",
+        "    br 0",
+        "    end",
+        "    end",
+        "    local.get 3",
+        "    return",
+        "  )",
+        "  (func $__arr_count_str (param i32 i32) (result i32)",
+        "    (local i32 i32)",
+        "    local.get 0",
+        "    i32.eqz",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    i32.const 0",
+        "    local.set 2",
+        "    i32.const 0",
+        "    local.set 3",
+        "    block",
+        "    loop",
+        "    local.get 2",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.ge_s",
+        "    br_if 1",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 2",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 1",
+        "    call $__str_eq",
+        "    if",
+        "    local.get 3",
+        "    i32.const 1",
+        "    i32.add",
+        "    local.set 3",
+        "    end",
+        "    local.get 2",
+        "    i32.const 1",
+        "    i32.add",
+        "    local.set 2",
+        "    br 0",
+        "    end",
+        "    end",
+        "    local.get 3",
         "    return",
         "  )",
         "  (; string runtime: NUL-terminated bytes, i32 pointer, null",
