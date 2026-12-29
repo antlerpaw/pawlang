@@ -233,6 +233,7 @@ fn builtin_doc(w: string) -> string {
     if (w == "read_line") { return "read_line() -> string - one line from stdin"; }
     if (w == "read_bytes") { return "read_bytes(n: int) -> string - n bytes from stdin"; }
     if (w == "stdin_eof") { return "stdin_eof() -> bool"; }
+    if (w == "write_stderr") { return "write_stderr(s: string) - write to stderr without newline (native)"; }
     if (w == "write_stdout") { return "write_stdout(s: string) - write without newline, flush"; }
     if (w == "arg") { return "arg(i: int) -> string - command line argument"; }
     if (w == "arg_count") { return "arg_count() -> int"; }
@@ -480,7 +481,7 @@ fn completion_items(text: string) -> string {
         "char_at",
         "substr", "chr", "int_to_str", "str_to_int", "read_file",
         "write_file", "read_line", "read_bytes", "stdin_eof",
-        "write_stdout", "arg", "arg_count", "exit"];
+        "write_stdout", "write_stderr", "arg", "arg_count", "exit"];
     let i: int = 0;
     while (i < len(words)) {
         if (count > 0) { items = items + ","; }

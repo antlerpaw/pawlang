@@ -1,0 +1,12 @@
+// At each watch, two tracks lead the last courier home.
+fn signal(tracks: string[]) -> string {
+    return tracks[0] + " i " + tracks[1];
+}
+
+fn main() -> int {
+    let watches: string[][] = [["pex", "senis"], []];
+    let call: string = signal(watches[0]);
+    push(watches[1], call);
+    print(watches[1][0]); // pex i senis
+    return 0;
+}

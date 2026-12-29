@@ -4,20 +4,21 @@
  * This compiler is a real, from-scratch compiler: lexer, recursive
  * descent parser and x86-64 assembly code generator. No LLVM, no
  * transpiling to another language. The generated assembly is assembled
- * and linked with src/runtime.c by gcc (or any cc).
+ * and linked with runtime/runtime.c by gcc (or any cc).
  *
- * The self-hosted compiler in selfhost/pawc.paw implements the same
+ * The self-hosted compiler in compiler/pawc.paw implements the same
  * language in PawLang itself and compiles itself.
  *
  * Type codes: 0 void, 1 int, 2 string, 3 bool, 11/12/13 = arrays of those.
  */
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <stdarg.h>
 
-static void die(const char *msg, const char *detail) {
+static _Noreturn void die(const char *msg, const char *detail) {
     fprintf(stderr, "pawc: error: %s%s%s\n", msg, detail ? ": " : "",
             detail ? detail : "");
     exit(1);
@@ -63,20 +64,21 @@ static void lex(const char *src) {
             int s = i;
             while (i < n && (isalnum((unsigned char)src[i]) || src[i] == '_')) i++;
             char buf[256];
-            int len = i - s < 255 ? i - s : 255;
+            int len = i - s;
+            if (len > 255) die("identifier longer than 255 bytes", NULL);
             memcpy(buf, src + s, len); buf[len] = 0;
             push_tok(T_IDENT, buf, 0);
             continue;
         }
         if (isdigit((unsigned char)c)) {
-            long v = 0;
+            unsigned long v = 0;
             while (i < n && isdigit((unsigned char)src[i])) v = v * 10 + (src[i++] - '0');
-            push_tok(T_INT, "", v);
+            push_tok(T_INT, "", (long)v);
             continue;
         }
         if (c == '"') {
             i++;
-            char *buf = malloc(n + 1);
+            char *buf = xrealloc(NULL, (size_t)n + 1);
             int len = 0;
             while (i < n && src[i] != '"') {
                 if (src[i] == '\\' && i + 1 < n) {
@@ -402,7 +404,7 @@ static FILE *out;
 static int label_counter;
 static int push_depth;
 
-typedef struct { char *name; int type; int slot; } Var;
+typedef struct { const char *name; int type; int slot; } Var;
 static Var *locals; static int nlocals, localcap;
 static Var *globals_tab; static int nglobals, globalcap;
 
@@ -451,6 +453,68 @@ static const char *fn_symbol(const char *name, char *buf, size_t n) {
     return buf;
 }
 
+// Each parameter has one code. i = int, s = string, p = printable scalar,
+// l = string or array, a = array, e = its element, n = int[] or bool[].
+// A return type of -1 means the first argument's element type.
+typedef struct { const char *name, *params; int result; const char *symbol; } Builtin;
+static const Builtin builtins[] = {
+    { "print", "p", 0, "paw_print_int" },
+    { "say", "s", 0, "paw_say" },
+    { "task", "s", 0, "paw_task" },
+    { "spawn", "s", 0, "paw_spawn" },
+    { "write_stdout", "s", 0, "paw_write_stdout" },
+    { "write_stderr", "s", 0, "paw_write_stderr" },
+    { "len", "l", 1, "paw_array_len" },
+    { "char_at", "si", 1, "paw_char_at" },
+    { "substr", "sii", 2, "paw_substr" },
+    { "chr", "i", 2, "paw_chr" },
+    { "int_to_str", "i", 2, "paw_int_to_str" },
+    { "read_file", "s", 2, "paw_read_file" },
+    { "write_file", "ss", 1, "paw_write_file" },
+    { "push", "ae", 0, "paw_array_push" },
+    { "pop", "a", -1, "paw_array_pop" },
+    { "remove", "ai", -1, "paw_array_remove" },
+    { "insert", "aie", 0, "paw_array_insert" },
+    { "reverse", "a", 0, "paw_array_reverse" },
+    { "contains", "ae", 3, "paw_array_contains" },
+    { "index_of", "ae", 1, "paw_array_index_of" },
+    { "count", "ae", 1, "paw_array_count" },
+    { "sum", "n", 1, "paw_array_sum" },
+    { "avg", "n", 1, "paw_array_avg" },
+    { "median", "n", 1, "paw_array_median" },
+    { "product", "n", 1, "paw_array_product" },
+    { "min", "n", 1, "paw_array_min" },
+    { "max", "n", 1, "paw_array_max" },
+    { "range", "n", 1, "paw_array_range" },
+    { "mode", "n", 1, "paw_array_mode" },
+    { "unique", "n", 1, "paw_array_unique" },
+    { "variance", "n", 1, "paw_array_variance" },
+    { "stddev", "n", 1, "paw_array_stddev" },
+    { "rms", "n", 1, "paw_array_rms" },
+    { "sumsq", "n", 1, "paw_array_sumsq" },
+    { "sumabs", "n", 1, "paw_array_sumabs" },
+    { "meanabs", "n", 1, "paw_array_meanabs" },
+    { "maxabs", "n", 1, "paw_array_maxabs" },
+    { "minabs", "n", 1, "paw_array_minabs" },
+    { "argmin", "n", 1, "paw_array_argmin" },
+    { "argmax", "n", 1, "paw_array_argmax" },
+    { "argmaxabs", "n", 1, "paw_array_argmaxabs" },
+    { "arg_count", "", 1, "paw_arg_count" },
+    { "arg", "i", 2, "paw_arg" },
+    { "read_line", "", 2, "paw_read_line" },
+    { "read_bytes", "i", 2, "paw_read_bytes" },
+    { "stdin_eof", "", 3, "paw_stdin_eof" },
+    { "str_to_int", "s", 1, "paw_str_to_int" },
+    { "exit", "i", 0, "paw_exit" },
+    { "exec", "s", 1, "paw_exec" },
+    { "getenv", "s", 2, "paw_getenv" },
+};
+static const Builtin *find_builtin(const char *name) {
+    for (size_t i = 0; i < sizeof builtins / sizeof builtins[0]; i++)
+        if (!strcmp(name, builtins[i].name)) return &builtins[i];
+    return NULL;
+}
+
 static int expr_type(Node *e) {
     switch (e->kind) {
     case N_INT: return 1;
@@ -468,6 +532,7 @@ static int expr_type(Node *e) {
         return 1;
     }
     case N_ARRAY:
+        if (e->val > 10) return (int)e->val;
         return e->a ? expr_type(e->a) + 10 : 11;
     case N_UNOP:
         return !strcmp(e->text, "!") ? 3 : 1;
@@ -481,32 +546,11 @@ static int expr_type(Node *e) {
         return 1;
     case N_CALL: {
         const char *n = e->text;
-        if (!strcmp(n, "len") || !strcmp(n, "index_of") ||
-            !strcmp(n, "count") || !strcmp(n, "sum") ||
-            !strcmp(n, "avg") || !strcmp(n, "median") ||
-            !strcmp(n, "product") || !strcmp(n, "min") ||
-            !strcmp(n, "max") || !strcmp(n, "range") ||
-            !strcmp(n, "mode") || !strcmp(n, "unique") ||
-            !strcmp(n, "variance") || !strcmp(n, "stddev") ||
-            !strcmp(n, "rms") || !strcmp(n, "sumsq") ||
-            !strcmp(n, "sumabs") || !strcmp(n, "meanabs") ||
-            !strcmp(n, "maxabs") ||
-            !strcmp(n, "minabs") || !strcmp(n, "argmin") ||
-            !strcmp(n, "argmax") || !strcmp(n, "argmaxabs") ||
-            !strcmp(n, "char_at") ||
-            !strcmp(n, "write_file") || !strcmp(n, "arg_count") ||
-            !strcmp(n, "str_to_int") || !strcmp(n, "exec")) return 1;
-        if (!strcmp(n, "substr") || !strcmp(n, "chr") ||
-            !strcmp(n, "int_to_str") || !strcmp(n, "read_file") ||
-            !strcmp(n, "arg") || !strcmp(n, "read_line") ||
-            !strcmp(n, "read_bytes") || !strcmp(n, "getenv")) return 2;
-        if (!strcmp(n, "stdin_eof") || !strcmp(n, "contains")) return 3;
-        if (!strcmp(n, "pop") || !strcmp(n, "remove"))
+        const Builtin *b = find_builtin(n);
+        if (b) {
+            if (b->result >= 0) return b->result;
             return (e->a && expr_type(e->a) > 10) ? expr_type(e->a) - 10 : 1;
-        if (!strcmp(n, "print") || !strcmp(n, "say") || !strcmp(n, "task") ||
-            !strcmp(n, "spawn") || !strcmp(n, "push") || !strcmp(n, "insert") ||
-            !strcmp(n, "reverse") ||
-            !strcmp(n, "write_stdout") || !strcmp(n, "exit")) return 0;
+        }
         Node *f = find_fn(n);
         return f ? (int)f->val : 1;
     }
@@ -537,71 +581,48 @@ static void gen_args(Node *args) {
     for (int j = 0; j < n; j++) emit_pop(regs[j]);
 }
 
+static void require_type(Node *e, int expected, const char *context) {
+    if (e->kind == N_ARRAY && expected > 10) e->val = expected;
+    if (!expected || expr_type(e) != expected) die("type mismatch in", context);
+}
+static void check_builtin_arg(Node *a, char code, int first, const char *name) {
+    int t = expr_type(a);
+    if (code == 'e') { require_type(a, first - 10, name); return; }
+    if ((code == 'i' && t == 1) || (code == 's' && t == 2) ||
+        (code == 'p' && t >= 1 && t <= 3) ||
+        (code == 'l' && (t == 2 || t > 10)) ||
+        (code == 'a' && t > 10) ||
+        (code == 'n' && (t == 11 || t == 13))) return;
+    die("type mismatch in", name);
+}
 static void gen_call(Node *e) {
     const char *n = e->text;
+    const Builtin *b = find_builtin(n);
     char symbuf[512];
-    const char *sym = NULL;
-    if (!strcmp(n, "print")) {
-        int t = e->a ? expr_type(e->a) : 1;
-        sym = t == 2 ? "paw_print_string" : t == 3 ? "paw_print_bool"
-                                                   : "paw_print_int";
-    } else if (!strcmp(n, "say")) sym = "paw_say";
-    else if (!strcmp(n, "task")) sym = "paw_task";
-    else if (!strcmp(n, "spawn")) sym = "paw_spawn";
-    else if (!strcmp(n, "len"))
-        sym = (e->a && expr_type(e->a) == 2) ? "paw_str_len" : "paw_array_len";
-    else if (!strcmp(n, "char_at")) sym = "paw_char_at";
-    else if (!strcmp(n, "substr")) sym = "paw_substr";
-    else if (!strcmp(n, "chr")) sym = "paw_chr";
-    else if (!strcmp(n, "int_to_str")) sym = "paw_int_to_str";
-    else if (!strcmp(n, "read_file")) sym = "paw_read_file";
-    else if (!strcmp(n, "write_file")) sym = "paw_write_file";
-    else if (!strcmp(n, "push")) sym = "paw_array_push";
-    else if (!strcmp(n, "pop")) sym = "paw_array_pop";
-    else if (!strcmp(n, "remove")) sym = "paw_array_remove";
-    else if (!strcmp(n, "insert")) sym = "paw_array_insert";
-    else if (!strcmp(n, "reverse")) sym = "paw_array_reverse";
-    else if (!strcmp(n, "contains"))
-        sym = (e->a && expr_type(e->a) == 12) ? "paw_array_contains_str"
-                                              : "paw_array_contains";
-    else if (!strcmp(n, "index_of"))
-        sym = (e->a && expr_type(e->a) == 12) ? "paw_array_index_of_str"
-                                              : "paw_array_index_of";
-    else if (!strcmp(n, "count"))
-        sym = (e->a && expr_type(e->a) == 12) ? "paw_array_count_str"
-                                              : "paw_array_count";
-    else if (!strcmp(n, "sum")) sym = "paw_array_sum";
-    else if (!strcmp(n, "avg")) sym = "paw_array_avg";
-    else if (!strcmp(n, "median")) sym = "paw_array_median";
-    else if (!strcmp(n, "product")) sym = "paw_array_product";
-    else if (!strcmp(n, "min")) sym = "paw_array_min";
-    else if (!strcmp(n, "max")) sym = "paw_array_max";
-    else if (!strcmp(n, "range")) sym = "paw_array_range";
-    else if (!strcmp(n, "mode")) sym = "paw_array_mode";
-    else if (!strcmp(n, "unique")) sym = "paw_array_unique";
-    else if (!strcmp(n, "variance")) sym = "paw_array_variance";
-    else if (!strcmp(n, "stddev")) sym = "paw_array_stddev";
-    else if (!strcmp(n, "rms")) sym = "paw_array_rms";
-    else if (!strcmp(n, "sumsq")) sym = "paw_array_sumsq";
-    else if (!strcmp(n, "sumabs")) sym = "paw_array_sumabs";
-    else if (!strcmp(n, "meanabs")) sym = "paw_array_meanabs";
-    else if (!strcmp(n, "maxabs")) sym = "paw_array_maxabs";
-    else if (!strcmp(n, "minabs")) sym = "paw_array_minabs";
-    else if (!strcmp(n, "argmin")) sym = "paw_array_argmin";
-    else if (!strcmp(n, "argmax")) sym = "paw_array_argmax";
-    else if (!strcmp(n, "argmaxabs")) sym = "paw_array_argmaxabs";
-    else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
-    else if (!strcmp(n, "arg")) sym = "paw_arg";
-    else if (!strcmp(n, "read_line")) sym = "paw_read_line";
-    else if (!strcmp(n, "read_bytes")) sym = "paw_read_bytes";
-    else if (!strcmp(n, "stdin_eof")) sym = "paw_stdin_eof";
-    else if (!strcmp(n, "write_stdout")) sym = "paw_write_stdout";
-    else if (!strcmp(n, "str_to_int")) sym = "paw_str_to_int";
-    else if (!strcmp(n, "exit")) sym = "paw_exit";
-    else if (!strcmp(n, "exec")) sym = "paw_exec";
-    else if (!strcmp(n, "getenv")) sym = "paw_getenv";
-    else {
-        if (!find_fn(n)) die("unknown function", n);
+    const char *sym;
+    Node *a = e->a;
+    if (b) {
+        int first = a ? expr_type(a) : 0;
+        const char *param = b->params;
+        for (; *param && a; param++, a = a->next)
+            check_builtin_arg(a, *param, first, n);
+        if (*param || a) die("wrong argument count for", n);
+        sym = b->symbol;
+        if (!strcmp(n, "print") && first == 2) sym = "paw_print_string";
+        if (!strcmp(n, "print") && first == 3) sym = "paw_print_bool";
+        if (!strcmp(n, "len") && first == 2) sym = "paw_str_len";
+        if (first == 12 && (!strcmp(n, "contains") ||
+                            !strcmp(n, "index_of") || !strcmp(n, "count"))) {
+            snprintf(symbuf, sizeof symbuf, "%s_str", sym);
+            sym = symbuf;
+        }
+    } else {
+        Node *f = find_fn(n);
+        if (!f) die("unknown function", n);
+        Node *param = f->a;
+        for (; param && a; param = param->next, a = a->next)
+            require_type(a, (int)param->val, n);
+        if (param || a) die("wrong argument count for", n);
         sym = fn_symbol(n, symbuf, sizeof symbuf);
     }
     gen_args(e->a);
@@ -627,7 +648,9 @@ static void gen_expr(Node *e) {
         emit_call("paw_array_new");
         if (e->a) {
             emit_push("rax");
+            int element = expr_type(e) - 10;
             for (Node *el = e->a; el; el = el->next) {
+                require_type(el, element, "array literal");
                 gen_expr(el);
                 emit("\tmov %%rax, %%rsi");
                 emit_pop("rdi");
@@ -640,6 +663,8 @@ static void gen_expr(Node *e) {
     }
     case N_INDEX: {
         int bt = expr_type(e->a);
+        if (bt != 2 && bt <= 10) die("expected array or string for indexing", NULL);
+        require_type(e->b, 1, "index");
         gen_expr(e->a);
         emit_push("rax");
         gen_expr(e->b);
@@ -650,6 +675,7 @@ static void gen_expr(Node *e) {
     }
     case N_CALL: gen_call(e); break;
     case N_UNOP:
+        require_type(e->a, expr_type(e), e->text);
         gen_expr(e->a);
         if (!strcmp(e->text, "-")) emit("\tneg %%rax");
         else {
@@ -660,6 +686,12 @@ static void gen_expr(Node *e) {
         break;
     case N_BINOP: {
         const char *op = e->text;
+        int left = expr_type(e->a);
+        if (!strcmp(op, "&&") || !strcmp(op, "||")) left = 3;
+        else if (strcmp(op, "==") && strcmp(op, "!=") &&
+                 (strcmp(op, "+") || left != 2)) left = 1;
+        require_type(e->a, left, op);
+        require_type(e->b, left, op);
         if (!strcmp(op, "&&") || !strcmp(op, "||")) {
             int l1 = label_counter++, l2 = label_counter++;
             gen_expr(e->a);
@@ -675,7 +707,7 @@ static void gen_expr(Node *e) {
             emit(".Lpaw_L%d:", l2);
             break;
         }
-        int string_op = expr_type(e->a) == 2 || expr_type(e->b) == 2;
+        int string_op = left == 2;
         gen_expr(e->a);
         emit_push("rax");
         gen_expr(e->b);
@@ -720,21 +752,38 @@ static void store_var(const char *name) {
     else die("unknown variable", name);
 }
 
+static void add_local(const char *name, int type);
+static int return_type;
 static void gen_stmt(Node *s) {
+    if (s->kind == N_IF || s->kind == N_WHILE) require_type(s->a, 3, "condition");
     switch (s->kind) {
-    case N_BLOCK:
+    case N_BLOCK: {
+        int base = nlocals;
         for (Node *st = s->a; st; st = st->next) gen_stmt(st);
+        nlocals = base;
         break;
+    }
     case N_LET:
-        if (s->a) gen_expr(s->a);
-        else emit("\txor %%eax, %%eax");
+        if (s->a) {
+            require_type(s->a, (int)s->val, s->text);
+            gen_expr(s->a);
+        } else emit("\txor %%eax, %%eax");
+        add_local(s->text, (int)s->val);
         store_var(s->text);
         break;
-    case N_ASSIGN:
+    case N_ASSIGN: {
+        Var *v = find_var(locals, nlocals, s->text);
+        if (!v) v = find_var(globals_tab, nglobals, s->text);
+        if (!v) die("unknown variable", s->text);
+        require_type(s->a, v->type, s->text);
         gen_expr(s->a);
         store_var(s->text);
         break;
+    }
     case N_INDEX_ASSIGN:
+        if (expr_type(s->a) <= 10) die("indexed assignment requires an array", NULL);
+        require_type(s->b, 1, "index");
+        require_type(s->c, expr_type(s->a) - 10, "array assignment");
         gen_expr(s->a);
         emit_push("rax");
         gen_expr(s->b);
@@ -771,8 +820,11 @@ static void gen_stmt(Node *s) {
         break;
     }
     case N_RETURN:
-        if (s->a) gen_expr(s->a);
-        else emit("\txor %%eax, %%eax");
+        if (!s->a && return_type != 0) die("missing return value", NULL);
+        if (s->a) {
+            require_type(s->a, return_type, "return");
+            gen_expr(s->a);
+        } else emit("\txor %%eax, %%eax");
         emit("\tleave");
         emit("\tret");
         break;
@@ -784,23 +836,34 @@ static void gen_stmt(Node *s) {
 }
 
 static void add_local(const char *name, int type) {
-    if (find_var(locals, nlocals, name)) return;
+    if (!type) die("void variable", name);
+    if (find_var(locals, nlocals, name)) die("duplicate local", name);
     if (nlocals >= localcap) {
         localcap = localcap ? localcap * 2 : 64;
         locals = xrealloc(locals, localcap * sizeof(Var));
     }
-    locals[nlocals].name = xstrdup(name);
+    locals[nlocals].name = name;
     locals[nlocals].type = type;
     locals[nlocals].slot = nlocals;
     nlocals++;
 }
-static void collect_locals(Node *nd) {
-    if (!nd) return;
-    if (nd->kind == N_LET) add_local(nd->text, (int)nd->val);
-    collect_locals(nd->a);
-    collect_locals(nd->b);
-    collect_locals(nd->c);
-    collect_locals(nd->next);
+/* Stack slots can be reused after leaving a block. */
+static int block_slots(Node *block) {
+    int slots = 0, peak = 0;
+    for (Node *s = block->a; s; s = s->next) {
+        if (s->kind == N_LET) slots++;
+        int needed = slots;
+        if (s->kind == N_BLOCK) needed += block_slots(s);
+        if (s->kind == N_IF || s->kind == N_WHILE) {
+            needed += block_slots(s->b);
+            if (s->c) {
+                int other = slots + block_slots(s->c);
+                if (other > needed) needed = other;
+            }
+        }
+        if (needed > peak) peak = needed;
+    }
+    return peak;
 }
 
 static void gen_function(Node *f) {
@@ -811,8 +874,8 @@ static void gen_function(Node *f) {
         nparams++;
     }
     if (nparams > 6) die("too many parameters (max 6)", f->text);
-    collect_locals(f->b);
-    int frame = (nlocals * 8 + 15) / 16 * 16;
+    return_type = (int)f->val;
+    int frame = ((nparams + block_slots(f->b)) * 8 + 15) / 16 * 16;
     char symbuf[512];
     const char *sym = fn_symbol(f->text, symbuf, sizeof symbuf);
     emit("\t.globl %s", sym);
@@ -831,27 +894,38 @@ static void gen_function(Node *f) {
 }
 
 static void gen_program(void) {
+    for (Node *f = functions_list; f; f = f->next)
+        if (find_fn(f->text) != f || find_builtin(f->text))
+            die("duplicate or reserved function", f->text);
     for (Node *g = globals_list; g; g = g->next) {
+        if (find_var(globals_tab, nglobals, g->text)) die("duplicate global", g->text);
+        if (!g->val) die("void variable", g->text);
         if (nglobals >= globalcap) {
             globalcap = globalcap ? globalcap * 2 : 64;
             globals_tab = xrealloc(globals_tab, globalcap * sizeof(Var));
         }
-        globals_tab[nglobals].name = xstrdup(g->text);
+        globals_tab[nglobals].name = g->text;
         globals_tab[nglobals].type = (int)g->val;
         globals_tab[nglobals].slot = nglobals;
         nglobals++;
     }
-    if (!find_fn("main")) die("no main function", NULL);
+    Node *entry = find_fn("main");
+    if (!entry) die("no main function", NULL);
+    if (entry->a || entry->val > 1)
+        die("main must take no parameters and return int or void", NULL);
     emit("\t.text");
     for (Node *f = functions_list; f; f = f->next) gen_function(f);
     emit("\t.data");
     for (Node *g = globals_list; g; g = g->next) {
         emit("paw_g_%s:", g->text);
+        if (g->a) require_type(g->a, (int)g->val, g->text);
         if (!g->a) emit("\t.quad 0");
         else if (g->a->kind == N_INT || g->a->kind == N_BOOL)
             emit("\t.quad %ld", g->a->val);
-        else if (g->a->kind == N_UNOP && g->a->a->kind == N_INT)
-            emit("\t.quad %ld", -g->a->a->val);
+        else if (g->a->kind == N_UNOP && !strcmp(g->a->text, "-") && g->a->a->kind == N_INT)
+            emit("\t.quad %ld", (long)(0UL - (unsigned long)g->a->a->val));
+        else if (g->a->kind == N_UNOP && !strcmp(g->a->text, "!") && g->a->a->kind == N_BOOL)
+            emit("\t.quad %d", !g->a->a->val);
         else if (g->a->kind == N_STRING)
             emit("\t.quad .Lpaw_str_%d", literal_index(g->a->text));
         else die("global initializer must be a constant", g->text);
@@ -877,10 +951,10 @@ static void gen_program(void) {
 static char *read_all(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) die("cannot open input", path);
-    fseek(f, 0, SEEK_END);
+    if (fseek(f, 0, SEEK_END)) die("cannot seek in input", path);
     long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char *buf = malloc(n + 1);
+    if (n < 0 || n >= INT_MAX || fseek(f, 0, SEEK_SET)) die("cannot read input", path);
+    char *buf = xrealloc(NULL, (size_t)n + 1);
     if (n > 0 && fread(buf, 1, n, f) != (size_t)n) die("cannot read input", path);
     buf[n] = 0;
     fclose(f);
@@ -890,26 +964,41 @@ static char *read_all(const char *path) {
 int main(int argc, char **argv) {
     const char *input = NULL, *output = NULL;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+        if (argc == 2 && (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h"))) {
             printf("pawc - PawLang compiler (bootstrap, C)\n"
                    "usage: pawc <input.paw> [-o output.s]\n");
             return 0;
         }
-        if (!strcmp(argv[i], "--version")) {
+        if (argc == 2 && !strcmp(argv[i], "--version")) {
             printf("pawc 0.2.0\n");
             return 0;
         }
-        if (!strcmp(argv[i], "-o") && i + 1 < argc) output = argv[++i];
-        else if (argv[i][0] != '-') input = argv[i];
-        else die("unknown option", argv[i]);
+        if (!strcmp(argv[i], "-o")) {
+            if (output || ++i == argc || !argv[i][0] || !strcmp(argv[i], "-o"))
+                die("expected one output path after -o", NULL);
+            output = argv[i];
+        } else {
+            if (!argv[i][0] || argv[i][0] == '-') die("unknown option", argv[i]);
+            if (input) die("multiple inputs", NULL);
+            input = argv[i];
+        }
     }
     if (!input) die("usage: pawc <input.paw> [-o output.s]", NULL);
+    if (output && !strcmp(input, output)) die("input and output must differ", NULL);
     char *src = read_all(input);
     lex(src);
     parse_program();
-    out = output ? fopen(output, "w") : stdout;
-    if (!out) die("cannot open output", output);
+    /* Don't truncate an existing output or emit partial assembly on errors. */
+    char *asm_text = NULL;
+    size_t size = 0;
+    out = open_memstream(&asm_text, &size);
+    if (!out) die("cannot buffer assembly", NULL);
     gen_program();
-    if (output) fclose(out);
+    if (ferror(out) || fclose(out)) die("cannot generate assembly", NULL);
+    FILE *dest = output ? fopen(output, "wb") : stdout;
+    if (!dest) die("cannot open output", output);
+    if (fwrite(asm_text, 1, size, dest) != size || fclose(dest))
+        die("cannot write output", output);
+    free(asm_text);
     return 0;
 }

@@ -1,4 +1,4 @@
-{ lib, stdenv }:
+{ lib, stdenv, coreutils }:
 
 stdenv.mkDerivation {
   pname = "pawlang";
@@ -41,27 +41,41 @@ stdenv.mkDerivation {
     install -Dm644 runtime/runtime.c $out/share/pawlang/runtime.c
     install -Dm644 compiler/pawc.paw $out/share/pawlang/pawc.paw
     install -Dm644 lsp/paw-lsp.paw $out/share/pawlang/paw-lsp.paw
-    cat > $out/bin/paw <<EOF
-    #!/bin/sh
-    # paw - PawLang driver: compile and optionally run a .paw file.
+    cat > "$out/bin/paw" <<EOF
+    #!${stdenv.shell}
+    prefix="$out"
+    EOF
+    cat >> "$out/bin/paw" <<'EOF'
     set -eu
-    cmd="\$1"; shift
-    src="\$1"; shift
-    out="a.out"
-    if [ "\$cmd" = "build" ] && [ "\$#" -ge 2 ] && [ "\$1" = "-o" ]; then
-      out="\$2"; shift 2
-    fi
-    tmp="\$(mktemp -d)"
-    trap 'rm -rf "\$tmp"' EXIT
-    $out/bin/pawc "\$src" -o "\$tmp/main.s"
-    ${stdenv.cc}/bin/cc -O2 -o "\$tmp/prog" "\$tmp/main.s" $out/share/pawlang/runtime.c
-    if [ "\$cmd" = "build" ]; then
-      cp "\$tmp/prog" "\$out"
-    elif [ "\$cmd" = "run" ]; then
-      exec "\$tmp/prog" "\$@"
-    else
+    usage() {
       echo "usage: paw build <file.paw> [-o prog] | paw run <file.paw> [args...]" >&2
       exit 1
+    }
+    [ "$#" -ge 2 ] || usage
+    cmd="$1"
+    src="$2"
+    shift 2
+    case "$cmd" in
+      build)
+        out=a.out
+        if [ "$#" -ne 0 ]; then
+          [ "$#" -eq 2 ] && [ "$1" = "-o" ] && [ -n "$2" ] || usage
+          out="$2"
+        fi
+        [ "$src" != "$out" ] || usage
+        ;;
+      run) ;;
+      *) usage ;;
+    esac
+    tmp="$(${coreutils}/bin/mktemp -d)"
+    trap '${coreutils}/bin/rm -rf "$tmp"' EXIT
+    "$prefix/bin/pawc" "$src" -o "$tmp/main.s"
+    ${stdenv.cc}/bin/cc -O2 -o "$tmp/prog" "$tmp/main.s" "$prefix/share/pawlang/runtime.c"
+    if [ "$cmd" = build ]; then
+      ${coreutils}/bin/install -m755 -T -- "$tmp/prog" "$out"
+    else
+      # Keep the shell alive to run EXIT even when the program fails.
+      "$tmp/prog" "$@"
     fi
     EOF
     chmod +x $out/bin/paw

@@ -17,7 +17,7 @@ kept on the side:
 
 | Stage | What | Source |
 |---|---|---|
-| 0 | Bootstrap compiler in C (side quest, ~850 lines) | `bootstrap/pawc.c` |
+| 0 | Bootstrap compiler in C | `bootstrap/pawc.c` |
 | 1 | **Main compiler, written in PawLang**, compiled by stage 0 | `compiler/pawc.paw` |
 | 2 | Stage 1 compiling itself | byte-identical assembly to stage 1 (verified fixed point) |
 
@@ -25,6 +25,9 @@ The installed `pawc` is stage 1. New language features land in
 `compiler/pawc.paw` first; `bootstrap/pawc.c` is then kept in sync
 just enough to bootstrap it. The small C runtime linked into every
 program lives in `runtime/runtime.c`.
+
+[Kompilator natywny i pakiety (PL)](docs/NATIVE.md#pl) ·
+[Native compiler and packages (EN)](docs/NATIVE.md#en)
 
 ## Hello, agent
 
@@ -203,7 +206,8 @@ fn main() -> int {
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
-  `exec` (run a shell command, returns exit code), `getenv`.
+  `exec` (run a shell command, returns exit code), `getenv`,
+  `write_stderr` (native only, no trailing newline).
 - `//` comments. One file per program (for now).
 - PL: `insert(arr, i, wartosc)` wstawia element pod indeksem
   `i` (0..len, `i == len` dopisuje na koncu), przesuwajac
@@ -361,7 +365,7 @@ The Nix build also verifies the self-hosting fixed point:
 the self-hosted compiler compiling itself must produce
 byte-identical assembly (`checkPhase`).
 
-Without Nix, any C compiler works for bootstrapping:
+Without Nix, use GCC or Clang on x86-64 Linux with a GAS-compatible assembler.
 
 ```sh
 cc -O2 -o pawc-bootstrap bootstrap/pawc.c
@@ -377,7 +381,12 @@ a tiny SVG parser/renderer (rect/circle/ellipse/polygon/line/path)
 that rasterizes `examples/pelikan.svg` to a P3 PPM and prints an
 ASCII-art preview.
 
-Run the test suite (bootstrap, examples, fixed point):
+In [`examples/beacon.paw`](examples/beacon.paw), two tracks become the
+night watch call **pex i senis**. Run it with `./result/bin/paw run examples/beacon.paw`.
+
+Run the native suite with a C compiler and Python 3. With Node.js on PATH
+it also rebuilds WASM in a temporary directory and tests the browser,
+games and native/WASM parity.
 
 ```sh
 ./tests/run.sh
@@ -412,27 +421,23 @@ sources (LSP nominally counts UTF-16 code units).
 
 ## buildPawPackage
 
-Like `buildGoPackage`, for PawLang programs. With the overlay:
+Use `pkgs.buildPawPackage` with the overlay, or
+`pawlang.lib.buildPawPackage pkgs` with a plain package set.
+See the [complete flake in PL and EN](docs/NATIVE.md#nix).
 
 ```nix
-{
-  inputs.pawlang.url = "github:antlerpaw/pawlang";
-  # ...
-  pkgs = import nixpkgs {
-    inherit system;
-    overlays = [ pawlang.overlays.default ];
-  };
-  swarm-manager = pkgs.buildPawPackage {
-    pname = "swarm-manager";
-    version = "0.1.0";
-    src = ./.;
-    main = "swarm-manager.paw";
-  };
+pkgs.buildPawPackage {
+  pname = "swarm-manager";
+  version = "0.1.0";
+  src = ./examples;
+  main = "swarm-manager.paw";
 }
 ```
 
-This flake's `.#swarm-manager` is built exactly that way:
-Swarm Manager, Antler & Paw Labs' first game, rewritten in PawLang.
+The repository builds this package with `nix build .#swarm-manager`.
+The default source file is `main.paw`. Extra `nativeBuildInputs` are added
+to the compiler toolchain. Run `nix flake check` to test both entry points
+and the installed `paw` driver.
 
 ## nixpkgs
 
@@ -732,11 +737,14 @@ PL;host=fetch+fb;CSS+JS PL;CORS ER honest
   (fine for short-lived agent tools). Bounds checking is in, see
   Memory safety above for what is and is not checked.
 - Single-file programs, no modules yet.
-- No variable shadowing; local names are unique per function.
+- Native local names are scoped to blocks. Reusing a name in disjoint
+  blocks is allowed. Redeclaring an active local or parameter is an error.
+- The native compiler checks explicit returns but does not prove all paths
+  return a value. Falling off the end of a function still returns zero.
 - Max 6 function arguments (register calling convention).
-- The self-hosted compiler builds its output by string
-  concatenation, so compiling large files is quadratic-ish.
-  It compiles itself (~1000 lines) in a couple of seconds.
+- The native compiler joins assembly lines in pairs. Intermediate strings
+  stay allocated until exit. The fixed-point test runs under a 128 MiB
+  virtual memory limit on Linux.
 
 ## License
 

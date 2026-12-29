@@ -30,12 +30,17 @@ let global_types: int[];
 let local_names: string[];
 let local_types: int[];
 let literals: string[];
-let out_text: string;
+let out_chunks: string[];
+let return_type: int;
+let builtin_names: string[];
+let builtin_params: string[];
+let builtin_returns: int[];
+let builtin_symbols: string[];
 let label_counter: int;
 let push_depth: int;
 
 fn die(msg: string) -> void {
-    print("pawc: error: " + msg);
+    write_stderr("pawc: error: " + msg + "\n");
     exit(1);
 }
 
@@ -58,7 +63,8 @@ fn init_globals() -> void {
     local_names = [];
     local_types = [];
     literals = [];
-    out_text = "";
+    out_chunks = [];
+    init_builtins();
     label_counter = 0;
     push_depth = 0;
 }
@@ -108,6 +114,7 @@ fn lex() -> void {
                             is_digit(char_at(src, i)))) {
                         i = i + 1;
                     }
+                    if (i - start > 255) { die("identifier longer than 255 bytes"); }
                     add_tok(1, substr(src, start, i - start), 0);
                 } else {
                     if (is_digit(c)) {
@@ -120,28 +127,28 @@ fn lex() -> void {
                     } else {
                         if (c == 34) {
                             i = i + 1;
-                            let text: string = "";
+                            let bytes: string[] = [];
                             while (i < src_len && char_at(src, i) != 34) {
                                 if (char_at(src, i) == 92 && i + 1 < src_len) {
                                     i = i + 1;
                                     let e: int = char_at(src, i);
-                                    if (e == 110) { text = text + chr(10); }
+                                    if (e == 110) { push(bytes, chr(10)); }
                                     else {
-                                        if (e == 116) { text = text + chr(9); }
+                                        if (e == 116) { push(bytes, chr(9)); }
                                         else {
-                                            if (e == 114) { text = text + chr(13); }
-                                            else { text = text + chr(e); }
+                                            if (e == 114) { push(bytes, chr(13)); }
+                                            else { push(bytes, chr(e)); }
                                         }
                                     }
                                     i = i + 1;
                                 } else {
-                                    text = text + chr(char_at(src, i));
+                                    push(bytes, chr(char_at(src, i)));
                                     i = i + 1;
                                 }
                             }
                             if (i >= src_len) { die("unterminated string"); }
                             i = i + 1;
-                            add_tok(3, text, 0);
+                            add_tok(3, join_chunks(bytes), 0);
                         } else {
                             let two: string = substr(src, i, 2);
                             if (i + 1 < src_len && is_two_char_op(two)) {
@@ -431,6 +438,9 @@ fn parse_program() -> void {
         if (accept_kw("fn")) {
             let nd: int = node_new(0);
             node_text[nd] = expect_ident();
+            if (find_fn(node_text[nd]) >= 0 || contains(builtin_names, node_text[nd])) {
+                die("duplicate or reserved function " + node_text[nd]);
+            }
             expect_sym("(");
             let tail: int = -1;
             if (is_sym(")") == false) {
@@ -462,8 +472,24 @@ fn parse_program() -> void {
 }
 
 // ---------- code generation (x86-64, GAS) ----------
+// Pairwise joins keep the no-GC runtime from retaining a full copy
+// of every output prefix. Only the first n slots are live per round.
+fn join_chunks(parts: string[]) -> string {
+    let n: int = len(parts);
+    if (n == 0) { return ""; }
+    while (n > 1) {
+        let i: int = 0;
+        while (i + 1 < n) {
+            parts[i / 2] = parts[i] + parts[i + 1];
+            i = i + 2;
+        }
+        if (i < n) { parts[i / 2] = parts[i]; }
+        n = (n + 1) / 2;
+    }
+    return parts[0];
+}
 fn emit(line: string) -> void {
-    out_text = out_text + line + "\n";
+    push(out_chunks, line + "\n");
 }
 fn emit_push(reg: string) -> void {
     emit("\tpush %" + reg);
@@ -530,6 +556,72 @@ fn is_comparison(op: string) -> bool {
     return op == "==" || op == "!=" || op == "<" || op == "<=" ||
            op == ">" || op == ">=" || op == "&&" || op == "||";
 }
+// Each parameter has one code. i = int, s = string, p = printable scalar,
+// l = string or array, a = array, e = its element, n = int[] or bool[].
+// A return type of -1 means the first argument's element type.
+fn builtin(name: string, params: string, result: int, symbol: string) -> void {
+    push(builtin_names, name);
+    push(builtin_params, params);
+    push(builtin_returns, result);
+    push(builtin_symbols, symbol);
+}
+fn init_builtins() -> void {
+    builtin_names = [];
+    builtin_params = [];
+    builtin_returns = [];
+    builtin_symbols = [];
+    builtin("print", "p", 0, "paw_print_int");
+    builtin("say", "s", 0, "paw_say");
+    builtin("task", "s", 0, "paw_task");
+    builtin("spawn", "s", 0, "paw_spawn");
+    builtin("write_stdout", "s", 0, "paw_write_stdout");
+    builtin("write_stderr", "s", 0, "paw_write_stderr");
+    builtin("len", "l", 1, "paw_array_len");
+    builtin("char_at", "si", 1, "paw_char_at");
+    builtin("substr", "sii", 2, "paw_substr");
+    builtin("chr", "i", 2, "paw_chr");
+    builtin("int_to_str", "i", 2, "paw_int_to_str");
+    builtin("read_file", "s", 2, "paw_read_file");
+    builtin("write_file", "ss", 1, "paw_write_file");
+    builtin("push", "ae", 0, "paw_array_push");
+    builtin("pop", "a", -1, "paw_array_pop");
+    builtin("remove", "ai", -1, "paw_array_remove");
+    builtin("insert", "aie", 0, "paw_array_insert");
+    builtin("reverse", "a", 0, "paw_array_reverse");
+    builtin("contains", "ae", 3, "paw_array_contains");
+    builtin("index_of", "ae", 1, "paw_array_index_of");
+    builtin("count", "ae", 1, "paw_array_count");
+    builtin("sum", "n", 1, "paw_array_sum");
+    builtin("avg", "n", 1, "paw_array_avg");
+    builtin("median", "n", 1, "paw_array_median");
+    builtin("product", "n", 1, "paw_array_product");
+    builtin("min", "n", 1, "paw_array_min");
+    builtin("max", "n", 1, "paw_array_max");
+    builtin("range", "n", 1, "paw_array_range");
+    builtin("mode", "n", 1, "paw_array_mode");
+    builtin("unique", "n", 1, "paw_array_unique");
+    builtin("variance", "n", 1, "paw_array_variance");
+    builtin("stddev", "n", 1, "paw_array_stddev");
+    builtin("rms", "n", 1, "paw_array_rms");
+    builtin("sumsq", "n", 1, "paw_array_sumsq");
+    builtin("sumabs", "n", 1, "paw_array_sumabs");
+    builtin("meanabs", "n", 1, "paw_array_meanabs");
+    builtin("maxabs", "n", 1, "paw_array_maxabs");
+    builtin("minabs", "n", 1, "paw_array_minabs");
+    builtin("argmin", "n", 1, "paw_array_argmin");
+    builtin("argmax", "n", 1, "paw_array_argmax");
+    builtin("argmaxabs", "n", 1, "paw_array_argmaxabs");
+    builtin("arg_count", "", 1, "paw_arg_count");
+    builtin("arg", "i", 2, "paw_arg");
+    builtin("read_line", "", 2, "paw_read_line");
+    builtin("read_bytes", "i", 2, "paw_read_bytes");
+    builtin("stdin_eof", "", 3, "paw_stdin_eof");
+    builtin("str_to_int", "s", 1, "paw_str_to_int");
+    builtin("exit", "i", 0, "paw_exit");
+    builtin("exec", "s", 1, "paw_exec");
+    builtin("getenv", "s", 2, "paw_getenv");
+}
+
 fn expr_type(e: int) -> int {
     let k: int = node_kind[e];
     if (k == 10) { return 1; }
@@ -543,6 +635,7 @@ fn expr_type(e: int) -> int {
         return 1;
     }
     if (k == 16) {
+        if (node_val[e] > 10) { return node_val[e]; }
         if (node_a[e] >= 0) { return expr_type(node_a[e]) + 10; }
         return 11;
     }
@@ -560,31 +653,14 @@ fn expr_type(e: int) -> int {
     }
     if (k == 14) {
         let n: string = node_text[e];
-        if (n == "len" || n == "index_of" || n == "count" ||
-            n == "sum" || n == "avg" || n == "median" ||
-            n == "product" || n == "min" || n == "max" || n == "range" ||
-            n == "mode" || n == "unique" ||
-            n == "variance" || n == "stddev" || n == "rms" ||
-            n == "sumsq" || n == "sumabs" || n == "meanabs" ||
-            n == "maxabs" ||
-            n == "minabs" || n == "argmin" ||
-            n == "argmax" || n == "argmaxabs" ||
-            n == "char_at" ||
-            n == "write_file" ||
-            n == "arg_count" || n == "str_to_int" || n == "exec") { return 1; }
-        if (n == "substr" || n == "chr" || n == "int_to_str" ||
-            n == "read_file" || n == "arg" || n == "read_line" ||
-            n == "read_bytes" || n == "getenv") { return 2; }
-        if (n == "stdin_eof" || n == "contains") { return 3; }
-        if (n == "pop" || n == "remove") {
+        let b: int = index_of(builtin_names, n);
+        if (b >= 0) {
+            if (builtin_returns[b] >= 0) { return builtin_returns[b]; }
             if (node_a[e] >= 0 && expr_type(node_a[e]) > 10) {
                 return expr_type(node_a[e]) - 10;
             }
             return 1;
         }
-        if (n == "print" || n == "say" || n == "task" || n == "spawn" ||
-            n == "push" || n == "insert" || n == "reverse" ||
-            n == "write_stdout" || n == "exit") { return 0; }
         let f: int = find_fn(n);
         if (f >= 0) { return node_val[f]; }
         return 1;
@@ -612,84 +688,57 @@ fn gen_args(args: int) -> void {
         i = i + 1;
     }
 }
+// Context gives [] its element type, including inside nested literals.
+fn require_type(e: int, expected: int, context: string) -> void {
+    if (node_kind[e] == 16 && expected > 10) {
+        node_val[e] = expected;
+    }
+    if (expected == 0 || expr_type(e) != expected) {
+        die("type mismatch in " + context);
+    }
+}
+fn check_builtin_arg(a: int, code: string, first: int, name: string) -> void {
+    let t: int = expr_type(a);
+    if (code == "e") { require_type(a, first - 10, name); return; }
+    if ((code == "i" && t == 1) || (code == "s" && t == 2) ||
+        (code == "p" && t >= 1 && t <= 3) ||
+        (code == "l" && (t == 2 || t > 10)) ||
+        (code == "a" && t > 10) ||
+        (code == "n" && (t == 11 || t == 13))) { return; }
+    die("type mismatch in " + name);
+}
 fn gen_call(e: int) -> void {
     let n: string = node_text[e];
+    let b: int = index_of(builtin_names, n);
+    let a: int = node_a[e];
     let sym: string = "";
-    if (n == "print") {
-        let t: int = 1;
-        if (node_a[e] >= 0) { t = expr_type(node_a[e]); }
-        if (t == 2) { sym = "paw_print_string"; }
-        else {
-            if (t == 3) { sym = "paw_print_bool"; }
-            else { sym = "paw_print_int"; }
+    if (b >= 0) {
+        let params: string = builtin_params[b];
+        let first: int = 0;
+        if (a >= 0) { first = expr_type(a); }
+        let i: int = 0;
+        while (i < len(params) && a >= 0) {
+            check_builtin_arg(a, substr(params, i, 1), first, n);
+            a = node_next[a];
+            i = i + 1;
         }
-    }
-    if (n == "say") { sym = "paw_say"; }
-    if (n == "task") { sym = "paw_task"; }
-    if (n == "spawn") { sym = "paw_spawn"; }
-    if (n == "len") {
-        if (node_a[e] >= 0 && expr_type(node_a[e]) == 2) {
-            sym = "paw_str_len";
-        } else { sym = "paw_array_len"; }
-    }
-    if (n == "char_at") { sym = "paw_char_at"; }
-    if (n == "substr") { sym = "paw_substr"; }
-    if (n == "chr") { sym = "paw_chr"; }
-    if (n == "int_to_str") { sym = "paw_int_to_str"; }
-    if (n == "read_file") { sym = "paw_read_file"; }
-    if (n == "write_file") { sym = "paw_write_file"; }
-    if (n == "push") { sym = "paw_array_push"; }
-    if (n == "pop") { sym = "paw_array_pop"; }
-    if (n == "remove") { sym = "paw_array_remove"; }
-    if (n == "insert") { sym = "paw_array_insert"; }
-    if (n == "reverse") { sym = "paw_array_reverse"; }
-    if (n == "contains") {
-        if (node_a[e] >= 0 && expr_type(node_a[e]) == 12) {
-            sym = "paw_array_contains_str";
-        } else { sym = "paw_array_contains"; }
-    }
-    if (n == "index_of") {
-        if (node_a[e] >= 0 && expr_type(node_a[e]) == 12) {
-            sym = "paw_array_index_of_str";
-        } else { sym = "paw_array_index_of"; }
-    }
-    if (n == "count") {
-        if (node_a[e] >= 0 && expr_type(node_a[e]) == 12) {
-            sym = "paw_array_count_str";
-        } else { sym = "paw_array_count"; }
-    }
-    if (n == "sum") { sym = "paw_array_sum"; }
-    if (n == "avg") { sym = "paw_array_avg"; }
-    if (n == "median") { sym = "paw_array_median"; }
-    if (n == "product") { sym = "paw_array_product"; }
-    if (n == "min") { sym = "paw_array_min"; }
-    if (n == "max") { sym = "paw_array_max"; }
-    if (n == "range") { sym = "paw_array_range"; }
-    if (n == "mode") { sym = "paw_array_mode"; }
-    if (n == "unique") { sym = "paw_array_unique"; }
-    if (n == "variance") { sym = "paw_array_variance"; }
-    if (n == "stddev") { sym = "paw_array_stddev"; }
-    if (n == "rms") { sym = "paw_array_rms"; }
-    if (n == "sumsq") { sym = "paw_array_sumsq"; }
-    if (n == "sumabs") { sym = "paw_array_sumabs"; }
-    if (n == "meanabs") { sym = "paw_array_meanabs"; }
-    if (n == "maxabs") { sym = "paw_array_maxabs"; }
-    if (n == "minabs") { sym = "paw_array_minabs"; }
-    if (n == "argmin") { sym = "paw_array_argmin"; }
-    if (n == "argmax") { sym = "paw_array_argmax"; }
-    if (n == "argmaxabs") { sym = "paw_array_argmaxabs"; }
-    if (n == "arg_count") { sym = "paw_arg_count"; }
-    if (n == "arg") { sym = "paw_arg"; }
-    if (n == "read_line") { sym = "paw_read_line"; }
-    if (n == "read_bytes") { sym = "paw_read_bytes"; }
-    if (n == "stdin_eof") { sym = "paw_stdin_eof"; }
-    if (n == "write_stdout") { sym = "paw_write_stdout"; }
-    if (n == "str_to_int") { sym = "paw_str_to_int"; }
-    if (n == "exit") { sym = "paw_exit"; }
-    if (n == "exec") { sym = "paw_exec"; }
-    if (n == "getenv") { sym = "paw_getenv"; }
-    if (sym == "") {
-        if (find_fn(n) < 0) { die("unknown function " + n); }
+        if (i != len(params) || a >= 0) { die("wrong argument count for " + n); }
+        sym = builtin_symbols[b];
+        if (n == "print" && first == 2) { sym = "paw_print_string"; }
+        if (n == "print" && first == 3) { sym = "paw_print_bool"; }
+        if (n == "len" && first == 2) { sym = "paw_str_len"; }
+        if ((n == "contains" || n == "index_of" || n == "count") &&
+            first == 12) { sym = sym + "_str"; }
+    } else {
+        let f: int = find_fn(n);
+        if (f < 0) { die("unknown function " + n); }
+        let param: int = node_a[f];
+        while (param >= 0 && a >= 0) {
+            require_type(a, node_val[param], n);
+            param = node_next[param];
+            a = node_next[a];
+        }
+        if (param >= 0 || a >= 0) { die("wrong argument count for " + n); }
         sym = fn_symbol(n);
     }
     gen_args(node_a[e]);
@@ -724,7 +773,9 @@ fn gen_expr(e: int) -> void {
         if (node_a[e] >= 0) {
             emit_push("rax");
             let el: int = node_a[e];
+            let element: int = expr_type(e) - 10;
             while (el >= 0) {
+                require_type(el, element, "array literal");
                 gen_expr(el);
                 emit("\tmov %rax, %rsi");
                 emit_pop("rdi");
@@ -738,6 +789,8 @@ fn gen_expr(e: int) -> void {
     }
     if (k == 15) {
         let bt: int = expr_type(node_a[e]);
+        if (bt != 2 && bt <= 10) { die("expected array or string for indexing"); }
+        require_type(node_b[e], 1, "index");
         gen_expr(node_a[e]);
         emit_push("rax");
         gen_expr(node_b[e]);
@@ -752,6 +805,7 @@ fn gen_expr(e: int) -> void {
         return;
     }
     if (k == 18) {
+        require_type(node_a[e], expr_type(e), node_text[e]);
         gen_expr(node_a[e]);
         if (node_text[e] == "-") {
             emit("\tneg %rax");
@@ -770,6 +824,13 @@ fn gen_expr(e: int) -> void {
 }
 fn gen_binop(e: int) -> void {
     let op: string = node_text[e];
+    let left: int = expr_type(node_a[e]);
+    if (op == "&&" || op == "||") { left = 3; }
+    else {
+        if (op != "==" && op != "!=" && (op != "+" || left != 2)) { left = 1; }
+    }
+    require_type(node_a[e], left, op);
+    require_type(node_b[e], left, op);
     if (op == "&&" || op == "||") {
         let l1: int = label_counter;
         label_counter = label_counter + 1;
@@ -793,8 +854,7 @@ fn gen_binop(e: int) -> void {
         emit(".Lpaw_L" + int_to_str(l2) + ":");
         return;
     }
-    let string_op: bool = expr_type(node_a[e]) == 2 ||
-                          expr_type(node_b[e]) == 2;
+    let string_op: bool = left == 2;
     gen_expr(node_a[e]);
     emit_push("rax");
     gen_expr(node_b[e]);
@@ -853,25 +913,34 @@ fn store_var(name: string) -> void {
 fn gen_stmt(s: int) -> void {
     let k: int = node_kind[s];
     if (k == 2) {
+        let base: int = len(local_names);
         let st: int = node_a[s];
         while (st >= 0) {
             gen_stmt(st);
             st = node_next[st];
         }
+        while (len(local_names) > base) {
+            pop(local_names);
+            pop(local_types);
+        }
         return;
     }
-    if (k == 3) {
-        if (node_a[s] >= 0) { gen_expr(node_a[s]); }
-        else { emit("\txor %eax, %eax"); }
-        store_var(node_text[s]);
-        return;
-    }
-    if (k == 4) {
-        gen_expr(node_a[s]);
+    if (k == 3 || k == 4) {
+        let ty: int = node_val[s];
+        if (k == 4) { ty = var_type(node_text[s]); }
+        if (node_a[s] >= 0) {
+            require_type(node_a[s], ty, node_text[s]);
+            gen_expr(node_a[s]);
+        } else { emit("\txor %eax, %eax"); }
+        if (k == 3) { add_local(node_text[s], ty); }
         store_var(node_text[s]);
         return;
     }
     if (k == 5) {
+        let bt: int = expr_type(node_a[s]);
+        if (bt <= 10) { die("indexed assignment requires an array"); }
+        require_type(node_b[s], 1, "index");
+        require_type(node_c[s], bt - 10, "array assignment");
         gen_expr(node_a[s]);
         emit_push("rax");
         gen_expr(node_b[s]);
@@ -883,6 +952,7 @@ fn gen_stmt(s: int) -> void {
         emit_call("paw_array_set");
         return;
     }
+    if (k == 6 || k == 7) { require_type(node_a[s], 3, "condition"); }
     if (k == 6) {
         let lelse: int = label_counter;
         label_counter = label_counter + 1;
@@ -919,7 +989,11 @@ fn gen_stmt(s: int) -> void {
         return;
     }
     if (k == 8) {
-        if (node_a[s] >= 0) { gen_expr(node_a[s]); }
+        if (node_a[s] < 0 && return_type != 0) { die("missing return value"); }
+        if (node_a[s] >= 0) {
+            require_type(node_a[s], return_type, "return");
+            gen_expr(node_a[s]);
+        }
         else { emit("\txor %eax, %eax"); }
         emit("\tleave");
         emit("\tret");
@@ -932,19 +1006,33 @@ fn gen_stmt(s: int) -> void {
     die("cannot generate statement");
 }
 fn add_local(name: string, ty: int) -> void {
-    if (find_local(name) >= 0) { return; }
+    if (ty == 0) { die("void variable " + name); }
+    if (find_local(name) >= 0) { die("duplicate local " + name); }
     push(local_names, name);
     push(local_types, ty);
 }
-fn collect_locals(nd: int) -> void {
-    if (nd < 0) { return; }
-    if (node_kind[nd] == 3) {
-        add_local(node_text[nd], node_val[nd]);
+// Reserve enough stack slots for the largest active set of locals.
+// Bind each name only after its initializer has been evaluated.
+fn block_slots(block: int) -> int {
+    let slots: int = 0;
+    let peak: int = 0;
+    let s: int = node_a[block];
+    while (s >= 0) {
+        let k: int = node_kind[s];
+        if (k == 3) { slots = slots + 1; }
+        let needed: int = slots;
+        if (k == 2) { needed = slots + block_slots(s); }
+        if (k == 6 || k == 7) {
+            needed = slots + block_slots(node_b[s]);
+            if (node_c[s] >= 0) {
+                let other: int = slots + block_slots(node_c[s]);
+                if (other > needed) { needed = other; }
+            }
+        }
+        if (needed > peak) { peak = needed; }
+        s = node_next[s];
     }
-    collect_locals(node_a[nd]);
-    collect_locals(node_b[nd]);
-    collect_locals(node_c[nd]);
-    collect_locals(node_next[nd]);
+    return peak;
 }
 fn gen_function(f: int) -> void {
     local_names = [];
@@ -957,8 +1045,8 @@ fn gen_function(f: int) -> void {
         p = node_next[p];
     }
     if (nparams > 6) { die("too many parameters (max 6)"); }
-    collect_locals(node_b[f]);
-    let frame: int = (len(local_names) * 8 + 15) / 16 * 16;
+    return_type = node_val[f];
+    let frame: int = ((nparams + block_slots(node_b[f])) * 8 + 15) / 16 * 16;
     let sym: string = fn_symbol(node_text[f]);
     emit("\t.globl " + sym);
     emit(sym + ":");
@@ -981,27 +1069,27 @@ fn gen_function(f: int) -> void {
     emit("\tret");
 }
 fn escape_string(s: string) -> string {
-    let result: string = "";
+    let result: string[] = [];
     let i: int = 0;
     while (i < len(s)) {
         let c: int = char_at(s, i);
-        if (c == 34) { result = result + chr(92) + chr(34); }
+        if (c == 34) { push(result, chr(92) + chr(34)); }
         else {
-            if (c == 92) { result = result + chr(92) + chr(92); }
+            if (c == 92) { push(result, chr(92) + chr(92)); }
             else {
-                if (c == 10) { result = result + chr(92) + "n"; }
+                if (c == 10) { push(result, chr(92) + "n"); }
                 else {
-                    if (c == 9) { result = result + chr(92) + "t"; }
+                    if (c == 9) { push(result, chr(92) + "t"); }
                     else {
-                        if (c == 13) { result = result + chr(92) + "r"; }
+                        if (c == 13) { push(result, chr(92) + "r"); }
                         else {
                             if (c < 32 || c >= 127) {
-                                result = result + chr(92) +
+                                push(result, chr(92) +
                                     chr(48 + c / 64) +
                                     chr(48 + c / 8 % 8) +
-                                    chr(48 + c % 8);
+                                    chr(48 + c % 8));
                             } else {
-                                result = result + chr(c);
+                                push(result, chr(c));
                             }
                         }
                     }
@@ -1010,16 +1098,45 @@ fn escape_string(s: string) -> string {
         }
         i = i + 1;
     }
-    return result;
+    return join_chunks(result);
+}
+fn global_constant(g: int) -> string {
+    let init: int = node_a[g];
+    if (init < 0) { return "0"; }
+    require_type(init, node_val[g], node_text[g]);
+    if (node_kind[init] == 10 || node_kind[init] == 12) {
+        return int_to_str(node_val[init]);
+    }
+    if (node_kind[init] == 11) {
+        return ".Lpaw_str_" + int_to_str(literal_index(node_text[init]));
+    }
+    if (node_kind[init] == 18) {
+        let operand: int = node_a[init];
+        if (node_text[init] == "-" && node_kind[operand] == 10) {
+            return int_to_str(-node_val[operand]);
+        }
+        if (node_text[init] == "!" && node_kind[operand] == 12) {
+            return int_to_str(1 - node_val[operand]);
+        }
+    }
+    die("global initializer must be a constant: " + node_text[g]);
+    return "";
 }
 fn gen_program() -> void {
     let i: int = 0;
     while (i < len(global_list)) {
-        push(global_names, node_text[global_list[i]]);
+        let name: string = node_text[global_list[i]];
+        if (find_global(name) >= 0) { die("duplicate global " + name); }
+        if (node_val[global_list[i]] == 0) { die("void variable " + name); }
+        push(global_names, name);
         push(global_types, node_val[global_list[i]]);
         i = i + 1;
     }
-    if (find_fn("main") < 0) { die("no main function"); }
+    let entry: int = find_fn("main");
+    if (entry < 0) { die("no main function"); }
+    if (node_a[entry] >= 0 || node_val[entry] > 1) {
+        die("main must take no parameters and return int or void");
+    }
     emit("\t.text");
     i = 0;
     while (i < len(fn_list)) {
@@ -1031,28 +1148,7 @@ fn gen_program() -> void {
     while (i < len(global_list)) {
         let g: int = global_list[i];
         emit("paw_g_" + node_text[g] + ":");
-        if (node_a[g] < 0) {
-            emit("\t.quad 0");
-        } else {
-            let init: int = node_a[g];
-            if (node_kind[init] == 10 || node_kind[init] == 12) {
-                emit("\t.quad " + int_to_str(node_val[init]));
-            } else {
-                if (node_kind[init] == 18 &&
-                    node_kind[node_a[init]] == 10) {
-                    emit("\t.quad " +
-                         int_to_str(-node_val[node_a[init]]));
-                } else {
-                    if (node_kind[init] == 11) {
-                        emit("\t.quad .Lpaw_str_" +
-                             int_to_str(literal_index(node_text[init])));
-                    } else {
-                        die("global initializer must be a constant: " +
-                            node_text[g]);
-                    }
-                }
-            }
-        }
+        emit("\t.quad " + global_constant(g));
         i = i + 1;
     }
     emit("\t.section .rodata");
@@ -1065,28 +1161,42 @@ fn gen_program() -> void {
     emit("\t.section .note.GNU-stack," + chr(34) + chr(34) + ",@progbits");
 }
 fn main() -> int {
-    if (arg_count() < 2) {
-        print("usage: pawc <input.paw> [-o output.s]");
-        return 1;
-    }
-    if (arg(1) == "--help") {
+    if (arg_count() == 2 && (arg(1) == "--help" || arg(1) == "-h")) {
         print("pawc - PawLang compiler (self-hosted)");
         print("usage: pawc <input.paw> [-o output.s]");
         return 0;
     }
-    if (arg(1) == "--version") {
+    if (arg_count() == 2 && arg(1) == "--version") {
         print("pawc 0.2.0 (self-hosted)");
         return 0;
     }
+    let input: string = "";
+    let output: string = "";
+    let i: int = 1;
+    while (i < arg_count()) {
+        if (arg(i) == "-o") {
+            i = i + 1;
+            if (output != "" || arg(i) == "" || arg(i) == "-o") {
+                die("expected one output path after -o");
+            }
+            output = arg(i);
+        } else {
+            if (arg(i) == "" || arg(i)[0] == 45) { die("unknown option " + arg(i)); }
+            if (input != "") { die("multiple inputs"); }
+            input = arg(i);
+        }
+        i = i + 1;
+    }
+    if (input == "") { die("usage: pawc <input.paw> [-o output.s]"); }
+    if (input == output) { die("input and output must differ"); }
     init_globals();
-    src = read_file(arg(1));
+    src = read_file(input);
     src_len = len(src);
     lex();
     parse_program();
     gen_program();
-    if (arg_count() >= 4 && arg(2) == "-o") {
-        return write_file(arg(3), out_text);
-    }
-    print(out_text);
+    let out_text: string = join_chunks(out_chunks);
+    if (output != "") { return write_file(output, out_text); }
+    write_stdout(out_text);
     return 0;
 }

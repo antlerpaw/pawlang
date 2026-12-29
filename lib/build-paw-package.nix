@@ -19,25 +19,34 @@
 , version
 , src
 , main ? "main.paw"
+, nativeBuildInputs ? [ ]
 , meta ? { }
 , ...
 }@args:
 
 pkgs.stdenv.mkDerivation (args // {
-  inherit pname version src meta;
+  inherit pname version src main;
+  meta = { mainProgram = pname; } // meta;
+  nativeBuildInputs = [ pkgs.pawlang pkgs.stdenv.cc ] ++ nativeBuildInputs;
+  dontConfigure = args.dontConfigure or true;
 
-  nativeBuildInputs = [ pkgs.pawlang pkgs.stdenv.cc ];
-
-  buildPhase = ''
+  buildPhase = args.buildPhase or ''
     runHook preBuild
-    pawc ${main} -o ${pname}.s
-    $CC -O2 -o ${pname} ${pname}.s ${pkgs.pawlang}/share/pawlang/runtime.c
+    # Keep shell syntax in file names literal. Prefix relative paths so
+    # the compiler never interprets a leading dash as an option.
+    case "$main" in
+      /*) pawSource="$main" ;;
+      *)  pawSource="./$main" ;;
+    esac
+    pawTmp="$(mktemp -d)"
+    pawc "$pawSource" -o "$pawTmp/main.s"
+    "$CC" -O2 -o "./$pname" "$pawTmp/main.s" "${pkgs.pawlang}/share/pawlang/runtime.c"
     runHook postBuild
   '';
 
-  installPhase = ''
+  installPhase = args.installPhase or ''
     runHook preInstall
-    install -Dm755 ${pname} $out/bin/${pname}
+    install -Dm755 "./$pname" "$out/bin/$pname"
     runHook postInstall
   '';
 })

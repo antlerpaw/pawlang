@@ -221,8 +221,11 @@ long paw_write_file(const char *path, const char *content) {
     }
     FILE *f = fopen(path, "wb");
     if (!f) { fprintf(stderr, "pawlang: cannot write %s\n", path); return 1; }
-    fputs(content ? content : "", f);
-    fclose(f);
+    int failed = fputs(content ? content : "", f) == EOF;
+    if (fclose(f) || failed) {
+        fprintf(stderr, "pawlang: cannot write %s\n", path);
+        return 1;
+    }
     return 0;
 }
 
@@ -863,8 +866,13 @@ const char *paw_read_bytes(long count) {
 }
 long paw_stdin_eof(void) { return g_stdin_eof; }
 void paw_write_stdout(const char *s) {
-    fputs(s ? s : "", stdout);
-    fflush(stdout);
+    if (fputs(s ? s : "", stdout) == EOF || fflush(stdout)) {
+        fprintf(stderr, "pawlang: cannot write stdout\n");
+        exit(1);
+    }
+}
+void paw_write_stderr(const char *s) {
+    fputs(s ? s : "", stderr);
 }
 long paw_str_to_int(const char *s) { return s ? strtol(s, NULL, 10) : 0; }
 long paw_exec(const char *cmd) { int rc = system(cmd ? cmd : ""); return rc == -1 ? -1 : WEXITSTATUS(rc); }
