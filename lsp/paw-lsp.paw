@@ -217,6 +217,7 @@ fn builtin_doc(w: string) -> string {
     if (w == "rms") { return "rms(arr) -> int - root mean square of int[] (bool[] true=1, false=0), integer floor square root of sum(x*x)/n truncating toward zero, 0 when mean of squares is 0 or wraps negative, original not reordered, i64 intermediate wraps; empty and null panic"; }
     if (w == "sumsq") { return "sumsq(arr) -> int - sum of squares of int[] (bool[] true=1, false=0), sum(x*x), original not reordered, i64 intermediate wraps, result wraps i32; empty 0, null panic"; }
     if (w == "sumabs") { return "sumabs(arr) -> int - sum of absolute values of int[] (bool[] true=1, false=0), sum(abs(x)), original not reordered, i64 intermediate wraps, result wraps i32, abs(INT_MIN) wraps; empty 0, null panic"; }
+    if (w == "meanabs") { return "meanabs(arr) -> int - mean of absolute values of int[] (bool[] true=1, false=0), sum(abs(x))/len truncating toward zero, original not reordered, i64 intermediate wraps, result wraps i32, abs(INT_MIN) wraps; empty and null panic"; }
     if (w == "char_at") { return "char_at(s: string, i: int) -> int - byte at index"; }
     if (w == "substr") { return "substr(s: string, start: int, len: int) -> string"; }
     if (w == "chr") { return "chr(c: int) -> string - one-byte string"; }
@@ -470,7 +471,7 @@ fn completion_items(text: string) -> string {
     let count: int = 0;
     let words: string[] = ["fn", "let", "if", "else", "while", "return",
         "true", "false", "int", "string", "bool", "void",
-        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs",
+        "print", "say", "task", "spawn", "len", "push", "pop", "remove", "insert", "reverse", "contains", "index_of", "count", "sum", "avg", "median", "product", "min", "max", "range", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs",
         "char_at",
         "substr", "chr", "int_to_str", "str_to_int", "read_file",
         "write_file", "read_line", "read_bytes", "stdin_eof",

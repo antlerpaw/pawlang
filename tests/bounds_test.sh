@@ -112,7 +112,9 @@ for spec in \
   "rms_null|pawlang: panic: rms on null array" \
   "rms_empty|pawlang: panic: rms on empty array" \
   "sumsq_null|pawlang: panic: sumsq on null array" \
-  "sumabs_null|pawlang: panic: sumabs on null array"
+  "sumabs_null|pawlang: panic: sumabs on null array" \
+  "meanabs_null|pawlang: panic: meanabs on null array" \
+  "meanabs_empty|pawlang: panic: meanabs on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

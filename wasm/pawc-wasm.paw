@@ -645,7 +645,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "min" || n == "max" || n == "range" ||
            n == "mode" || n == "unique" || n == "variance" ||
            n == "stddev" || n == "rms" || n == "sumsq" ||
-           n == "sumabs" || n == "exit" ||
+           n == "sumabs" || n == "meanabs" || n == "exit" ||
            n == "char_at" || n == "substr" || n == "str_from_buf" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
            n == "getenv" || n == "arg" || n == "arg_count" ||
@@ -692,6 +692,7 @@ fn expr_type(e: int) -> int {
             n == "max" || n == "range" || n == "mode" ||
             n == "unique" || n == "variance" || n == "stddev" ||
             n == "rms" || n == "sumsq" || n == "sumabs" ||
+            n == "meanabs" ||
             n == "char_at" ||
             n == "str_to_int" || n == "arg_count" ||
             n == "write_file" || n == "exec") { return 1; }
@@ -1052,6 +1053,18 @@ fn gen_call(e: int) -> void {
         }
         gen_expr(node_a[e]);
         emit("    call $__arr_sumabs");
+        return;
+    }
+    if (n == "meanabs") {
+        if (node_a[e] < 0 ||
+            (expr_type(node_a[e]) != 11 &&
+             expr_type(node_a[e]) != 13) ||
+            node_next[node_a[e]] >= 0) {
+            die("wasm backend: meanabs(array) needs one int or " +
+                "bool array");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__arr_meanabs");
         return;
     }
     if (n == "peek") {
@@ -3107,6 +3120,70 @@ fn gen_runtime() -> void {
         "end",
         "end",
         "local.get 2",
+        "i32.wrap_i64",
+        "return",
+        "  )",
+        "  (; meanabs: sum(abs(x))/len trunc0 in i64 so abs(INT_MIN)=2147483648, bool false is 0, orig kept, i64 wraps (wrapped-negative total div_s trunc0), result i32 wraps, empty and null trap ;)",
+        "  (func $__arr_meanabs (param i32) (result i32)",
+        "    (local i32 i64 i64)",
+        "local.get 0",
+        "i32.eqz",
+        "if",
+        "unreachable",
+        "end",
+        "local.get 0",
+        "i32.load",
+        "i32.eqz",
+        "if",
+        "unreachable",
+        "end",
+        "i32.const 0",
+        "local.set 1",
+        "i64.const 0",
+        "local.set 2",
+        "block",
+        "loop",
+        "local.get 1",
+        "local.get 0",
+        "i32.load",
+        "i32.ge_s",
+        "br_if 1",
+        "local.get 0",
+        "i32.const 8",
+        "i32.add",
+        "i32.load",
+        "local.get 1",
+        "i32.const 4",
+        "i32.mul",
+        "i32.add",
+        "i32.load",
+        "i64.extend_i32_s",
+        "local.set 3",
+        "local.get 3",
+        "i64.const 0",
+        "i64.lt_s",
+        "if",
+        "i64.const 0",
+        "local.get 3",
+        "i64.sub",
+        "local.set 3",
+        "end",
+        "local.get 2",
+        "local.get 3",
+        "i64.add",
+        "local.set 2",
+        "local.get 1",
+        "i32.const 1",
+        "i32.add",
+        "local.set 1",
+        "br 0",
+        "end",
+        "end",
+        "local.get 2",
+        "local.get 0",
+        "i32.load",
+        "i64.extend_i32_s",
+        "i64.div_s",
         "i32.wrap_i64",
         "return",
         "  )",

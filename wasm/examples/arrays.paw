@@ -1037,6 +1037,73 @@ fn sumabs_null() -> int {
     return sumabs(fresh);
 }
 
+fn meanabs_test() -> int {
+    let xs: int[] = [2, 4, 4, 4, 5, 5, 7, 9];
+    return meanabs(xs);
+}
+
+fn meanabs_all_same() -> int {
+    let xs: int[] = [-7, -7, -7];
+    return meanabs(xs);
+}
+
+fn meanabs_negative() -> int {
+    let xs: int[] = [-5, 5];
+    return meanabs(xs);
+}
+
+fn meanabs_bool() -> int {
+    let flags: bool[] = [false, true, false, true];
+    return meanabs(flags);
+}
+
+fn meanabs_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return meanabs(flags);
+}
+
+fn meanabs_single() -> int {
+    let xs: int[] = [-7];
+    return meanabs(xs);
+}
+
+fn meanabs_trunc() -> int {
+    let xs: int[] = [-1, 2];
+    return meanabs(xs);
+}
+
+fn meanabs_empty() -> int {
+    let xs: int[] = [];
+    return meanabs(xs);
+}
+
+fn meanabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000];
+    return meanabs(xs);
+}
+
+fn meanabs_big_wrap() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return meanabs(xs);
+}
+
+fn meanabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return meanabs(xs);
+}
+
+fn meanabs_original() -> int {
+    let xs: int[] = [9, 1, 9, 1, 3];
+    let v: int = meanabs(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn meanabs_null() -> int {
+    let fresh: int[];
+    return meanabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1188,5 +1255,16 @@ fn main() -> int {
     print(sumabs_big_wrap());
     print(sumabs_int_min());
     print(sumabs_original());
+    print(meanabs_test());
+    print(meanabs_all_same());
+    print(meanabs_negative());
+    print(meanabs_bool());
+    print(meanabs_bool_same());
+    print(meanabs_single());
+    print(meanabs_trunc());
+    print(meanabs_big());
+    print(meanabs_big_wrap());
+    print(meanabs_int_min());
+    print(meanabs_original());
     return 0;
 }
