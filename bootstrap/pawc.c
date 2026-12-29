@@ -481,7 +481,8 @@ static int expr_type(Node *e) {
         return 1;
     case N_CALL: {
         const char *n = e->text;
-        if (!strcmp(n, "len") || !strcmp(n, "char_at") ||
+        if (!strcmp(n, "len") || !strcmp(n, "index_of") ||
+            !strcmp(n, "char_at") ||
             !strcmp(n, "write_file") || !strcmp(n, "arg_count") ||
             !strcmp(n, "str_to_int") || !strcmp(n, "exec")) return 1;
         if (!strcmp(n, "substr") || !strcmp(n, "chr") ||
@@ -552,6 +553,9 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "contains"))
         sym = (e->a && expr_type(e->a) == 12) ? "paw_array_contains_str"
                                               : "paw_array_contains";
+    else if (!strcmp(n, "index_of"))
+        sym = (e->a && expr_type(e->a) == 12) ? "paw_array_index_of_str"
+                                              : "paw_array_index_of";
     else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
     else if (!strcmp(n, "arg")) sym = "paw_arg";
     else if (!strcmp(n, "read_line")) sym = "paw_read_line";

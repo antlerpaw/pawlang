@@ -560,7 +560,8 @@ fn expr_type(e: int) -> int {
     }
     if (k == 14) {
         let n: string = node_text[e];
-        if (n == "len" || n == "char_at" || n == "write_file" ||
+        if (n == "len" || n == "index_of" || n == "char_at" ||
+            n == "write_file" ||
             n == "arg_count" || n == "str_to_int" || n == "exec") { return 1; }
         if (n == "substr" || n == "chr" || n == "int_to_str" ||
             n == "read_file" || n == "arg" || n == "read_line" ||
@@ -637,6 +638,11 @@ fn gen_call(e: int) -> void {
         if (node_a[e] >= 0 && expr_type(node_a[e]) == 12) {
             sym = "paw_array_contains_str";
         } else { sym = "paw_array_contains"; }
+    }
+    if (n == "index_of") {
+        if (node_a[e] >= 0 && expr_type(node_a[e]) == 12) {
+            sym = "paw_array_index_of_str";
+        } else { sym = "paw_array_index_of"; }
     }
     if (n == "arg_count") { sym = "paw_arg_count"; }
     if (n == "arg") { sym = "paw_arg"; }

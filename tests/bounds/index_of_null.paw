@@ -1,0 +1,7 @@
+let g: int[];
+
+fn main() -> int {
+    print(index_of(g, 7));
+    print("should-not-reach");
+    return 0;
+}

@@ -87,7 +87,8 @@ for spec in \
   "insert_negative|pawlang: panic: array index -1 out of bounds (len 3) on insert" \
   "insert_null|pawlang: panic: array index 0 out of bounds (len 0, null array) on insert" \
   "reverse_null|pawlang: panic: reverse on null array" \
-  "contains_null|pawlang: panic: contains on null array"
+  "contains_null|pawlang: panic: contains on null array" \
+  "index_of_null|pawlang: panic: index_of on null array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

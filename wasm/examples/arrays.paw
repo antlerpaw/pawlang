@@ -302,6 +302,41 @@ fn contains_null() -> int {
     return 0;
 }
 
+fn index_of_test() -> int {
+    let xs: int[] = [10, 20, 30, 20];
+    return (index_of(xs, 20) + 1) * 1000 + (index_of(xs, 10) + 1) * 100 +
+        (index_of(xs, 30) + 1) * 10 + (index_of(xs, 99) + 1);
+}
+
+fn index_of_string() -> int {
+    let ws: string[] = ["antler", "paw", "labs", "paw"];
+    let probe: string = "pa" + "w";
+    return (index_of(ws, probe) + 1) * 100 +
+        (index_of(ws, "labs") + 1) * 10 + (index_of(ws, "deer") + 1);
+}
+
+fn index_of_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return (index_of(flags, false) + 1) * 10 + (index_of(flags, true) + 1);
+}
+
+fn index_of_nested() -> int {
+    let rows: int[][] = [[1], [2, 3]];
+    let row: int[] = rows[1];
+    let other: int[] = [2, 3];
+    return (index_of(rows, row) + 1) * 10 + (index_of(rows, other) + 1);
+}
+
+fn index_of_empty() -> int {
+    let xs: int[] = [];
+    return index_of(xs, 7);
+}
+
+fn index_of_null() -> int {
+    let fresh: int[];
+    return index_of(fresh, 7);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -337,5 +372,10 @@ fn main() -> int {
     print(contains_bool());
     print(contains_nested());
     print(contains_empty());
+    print(index_of_test());
+    print(index_of_string());
+    print(index_of_bool());
+    print(index_of_nested());
+    print(index_of_empty());
     return 0;
 }

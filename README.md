@@ -70,6 +70,9 @@ fn main() -> int {
   `string[]` compares contents like `==`, other element
   types compare by value and nested arrays by identity;
   empty is `false`, a null array panics),
+  `index_of(arr, value)` (returns `int`; first matching index
+  or `-1`, same equality as `contains`; empty is `-1`,
+  a null array panics),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -84,10 +87,13 @@ fn main() -> int {
   `contains(arr, wartosc)` zwraca bool: czy element jest w
   tablicy; stringi porownywane po tresci, zagniezdzone
   tablice po tozsamosci; pusta daje false, null panika.
+  `index_of(arr, wartosc)` zwraca int: pierwszy indeks albo
+  -1, ta sama rownosc co contains; pusta daje -1, null panika.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
   `contains(arr,v)->bool`;str=content;nested=identity;empty=false;null=panic/trap.
+  `index_of(arr,v)->int` first|-1;eq=contains;empty=-1;null=panic/trap.
 
 ## Build and run
 
@@ -211,7 +217,9 @@ Checked, with a panic on violation:
   null array (`pawlang: panic: reverse on null array`; empty
   and single-element arrays are no-ops), `contains` on a null
   array (`pawlang: panic: contains on null array`; empty is
-  `false`), and `len`.
+  `false`), `index_of` on a null array
+  (`pawlang: panic: index_of on null array`; empty is `-1`),
+  and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
   This is a behaviour change: `char_at` used to return 0.
@@ -268,12 +276,14 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains` (`pop`/`remove`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`
+(`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
 in place with empty/single as no-ops, `contains` tests
-membership (strings by content, nested by identity, empty
-false); null/out-of-bounds
+membership and `index_of` the first index or `-1` (strings
+by content, nested by identity, empty false/-1);
+null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on
 a bump heap at 65536..16777216 (256 pages) in linear
