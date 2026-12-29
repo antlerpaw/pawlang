@@ -78,7 +78,7 @@ send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
                  "position": {"line": 6, "character": 4}}})
 r = recv()
 labels = [i["label"] for i in r["result"]]
-for want in ("fn", "say", "spawn", "read_line", "fib", "main"):
+for want in ("fn", "say", "spawn", "read_line", "mode", "fib", "main"):
     assert want in labels, (want, labels)
 
 # didChange to a clean doc clears diagnostics
@@ -88,6 +88,24 @@ send({"jsonrpc": "2.0", "method": "textDocument/didChange",
                  "contentChanges": [{"text": clean}]}})
 r = recv()
 assert r["params"]["diagnostics"] == [], r
+
+# hover over mode builtin, completion already checked above
+mode_doc = ("fn main() -> int {\n"
+            "    let xs: int[] = [1, 1, 2];\n"
+            "    print(mode(xs));\n"
+            "    return 0;\n"
+            "}\n")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 3},
+                 "contentChanges": [{"text": mode_doc}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+send({"jsonrpc": "2.0", "id": 10, "method": "textDocument/hover",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 2, "character": 11}}})
+r = recv()
+assert "mode(arr) -> int" in r["result"]["contents"]["value"], r
+assert "tie smallest" in r["result"]["contents"]["value"], r
 
 send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
 r = recv()

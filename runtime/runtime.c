@@ -530,6 +530,31 @@ long paw_array_range(PawArray *a) {
     }
     return (long)(int)(hi - lo);
 }
+long paw_array_mode(PawArray *a) {
+    /* mode(arr) builtin: most frequent element of an int[]
+     * (bool[] counts true as 1, false as 0). A tie resolves
+     * to the smallest value among the most frequent. The
+     * original array is never reordered. Empty and null
+     * panic like min/max/range. */
+    paw_array_check_live(a, "mode");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: mode on empty array\n");
+        exit(1);
+    }
+    long best = a->data[0];
+    long best_count = 0;
+    for (long i = 0; i < a->len; i++) {
+        long count = 0;
+        for (long j = 0; j < a->len; j++)
+            if (a->data[j] == a->data[i]) count++;
+        if (count > best_count ||
+            (count == best_count && a->data[i] < best)) {
+            best = a->data[i];
+            best_count = count;
+        }
+    }
+    return best;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
