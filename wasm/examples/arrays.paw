@@ -472,6 +472,46 @@ fn median_null() -> int {
     return median(fresh);
 }
 
+fn product_test() -> int {
+    let xs: int[] = [2, 3, 4];
+    return product(xs);
+}
+
+fn product_negative() -> int {
+    let xs: int[] = [2, -3, 4];
+    return product(xs);
+}
+
+fn product_bool() -> int {
+    let flags: bool[] = [true, true, true];
+    return product(flags);
+}
+
+fn product_bool_false() -> int {
+    let flags: bool[] = [true, false, true];
+    return product(flags);
+}
+
+fn product_empty() -> int {
+    let xs: int[] = [];
+    return product(xs);
+}
+
+fn product_zero() -> int {
+    let xs: int[] = [5, 0, 7];
+    return product(xs);
+}
+
+fn product_wrap() -> int {
+    let xs: int[] = [65536, 65536];
+    return product(xs);
+}
+
+fn product_null() -> int {
+    let fresh: int[];
+    return product(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -532,5 +572,11 @@ fn main() -> int {
     print(median_single());
     print(median_big());
     print(median_big_neg());
+    print(product_test());
+    print(product_negative());
+    print(product_bool());
+    print(product_bool_false());
+    print(product_empty());
+    print(product_zero());
     return 0;
 }

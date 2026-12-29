@@ -641,7 +641,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "len" || n == "push" || n == "pop" || n == "remove" ||
            n == "insert" || n == "reverse" || n == "contains" ||
            n == "index_of" || n == "count" || n == "sum" ||
-           n == "avg" || n == "median" ||
+           n == "avg" || n == "median" || n == "product" ||
            n == "exit" ||
            n == "char_at" || n == "substr" || n == "str_from_buf" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
@@ -685,7 +685,7 @@ fn expr_type(e: int) -> int {
             n == "shr_u" || n == "div_u" || n == "rem_u" ||
             n == "str_ptr" || n == "len" || n == "index_of" ||
             n == "count" || n == "sum" || n == "avg" ||
-            n == "median" ||
+            n == "median" || n == "product" ||
             n == "char_at" ||
             n == "str_to_int" || n == "arg_count" ||
             n == "write_file" || n == "exec") { return 1; }
@@ -914,6 +914,18 @@ fn gen_call(e: int) -> void {
         }
         gen_expr(node_a[e]);
         emit("    call $__arr_median");
+        return;
+    }
+    if (n == "product") {
+        if (node_a[e] < 0 ||
+            (expr_type(node_a[e]) != 11 &&
+             expr_type(node_a[e]) != 13) ||
+            node_next[node_a[e]] >= 0) {
+            die("wasm backend: product(array) needs one int or " +
+                "bool array");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__arr_product");
         return;
     }
     if (n == "peek") {
@@ -2164,6 +2176,47 @@ fn gen_runtime() -> void {
         "    local.get 0",
         "    i32.load",
         "    i32.div_s",
+        "    return",
+        "  )",
+        "  (; product: empty 1, bool false zeroes, i32.mul wraps ;)",
+        "  (func $__arr_product (param i32) (result i32)",
+        "    (local i32 i32)",
+        "    local.get 0",
+        "    i32.eqz",
+        "    if",
+        "    unreachable",
+        "    end",
+        "    i32.const 0",
+        "    local.set 1",
+        "    i32.const 1",
+        "    local.set 2",
+        "    block",
+        "    loop",
+        "    local.get 1",
+        "    local.get 0",
+        "    i32.load",
+        "    i32.ge_s",
+        "    br_if 1",
+        "    local.get 2",
+        "    local.get 0",
+        "    i32.const 8",
+        "    i32.add",
+        "    i32.load",
+        "    local.get 1",
+        "    i32.const 4",
+        "    i32.mul",
+        "    i32.add",
+        "    i32.load",
+        "    i32.mul",
+        "    local.set 2",
+        "    local.get 1",
+        "    i32.const 1",
+        "    i32.add",
+        "    local.set 1",
+        "    br 0",
+        "    end",
+        "    end",
+        "    local.get 2",
         "    return",
         "  )",
         "  (; median by rank selection: original never reordered ;)",

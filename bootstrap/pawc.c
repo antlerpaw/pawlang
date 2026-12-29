@@ -484,6 +484,7 @@ static int expr_type(Node *e) {
         if (!strcmp(n, "len") || !strcmp(n, "index_of") ||
             !strcmp(n, "count") || !strcmp(n, "sum") ||
             !strcmp(n, "avg") || !strcmp(n, "median") ||
+            !strcmp(n, "product") ||
             !strcmp(n, "char_at") ||
             !strcmp(n, "write_file") || !strcmp(n, "arg_count") ||
             !strcmp(n, "str_to_int") || !strcmp(n, "exec")) return 1;
@@ -564,6 +565,7 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "sum")) sym = "paw_array_sum";
     else if (!strcmp(n, "avg")) sym = "paw_array_avg";
     else if (!strcmp(n, "median")) sym = "paw_array_median";
+    else if (!strcmp(n, "product")) sym = "paw_array_product";
     else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
     else if (!strcmp(n, "arg")) sym = "paw_arg";
     else if (!strcmp(n, "read_line")) sym = "paw_read_line";

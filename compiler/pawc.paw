@@ -562,6 +562,7 @@ fn expr_type(e: int) -> int {
         let n: string = node_text[e];
         if (n == "len" || n == "index_of" || n == "count" ||
             n == "sum" || n == "avg" || n == "median" ||
+            n == "product" ||
             n == "char_at" ||
             n == "write_file" ||
             n == "arg_count" || n == "str_to_int" || n == "exec") { return 1; }
@@ -654,6 +655,7 @@ fn gen_call(e: int) -> void {
     if (n == "sum") { sym = "paw_array_sum"; }
     if (n == "avg") { sym = "paw_array_avg"; }
     if (n == "median") { sym = "paw_array_median"; }
+    if (n == "product") { sym = "paw_array_product"; }
     if (n == "arg_count") { sym = "paw_arg_count"; }
     if (n == "arg") { sym = "paw_arg"; }
     if (n == "read_line") { sym = "paw_read_line"; }

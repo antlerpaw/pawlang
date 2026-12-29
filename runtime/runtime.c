@@ -470,6 +470,18 @@ long paw_array_median(PawArray *a) {
     if ((lo < 0) != (hi < 0)) return (lo + hi) / 2;
     return lo / 2 + hi / 2 + ((lo % 2) + (hi % 2)) / 2;
 }
+long paw_array_product(PawArray *a) {
+    /* product(arr) builtin: product of an int[] (bool[] counts
+     * true as 1, false as 0, so any false zeroes it, every
+     * element is one word). Empty is 1; a null array panics
+     * like sum. Overflow wraps: multiply in unsigned long and
+     * cast back, so there is no signed overflow UB. */
+    paw_array_check_live(a, "product");
+    unsigned long total = 1;
+    for (long i = 0; i < a->len; i++)
+        total *= (unsigned long)a->data[i];
+    return (long)total;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
