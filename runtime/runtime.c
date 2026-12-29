@@ -981,6 +981,34 @@ long paw_array_productabs(PawArray *a) {
     }
     return (long)(int)total;
 }
+long paw_array_uniqueabs(PawArray *a) {
+    /* uniqueabs(arr): number of distinct absolute values
+     * of an int[] (bool[] counts true as 1, false as 0, so
+     * at most 2), like unique over abs(x), so -3 and 3 are
+     * one value. The original array is never reordered.
+     * Empty is 0, like unique; a null array panics like
+     * unique. Each element is widened to i64 before abs,
+     * so abs(INT_MIN) is 2147483648 in the i64 intermediate
+     * (computed in unsigned long so there is no signed
+     * overflow UB, identically to the wasm backend), so
+     * INT_MIN and INT_MAX are distinct absolute values. */
+    paw_array_check_live(a, "uniqueabs");
+    long count = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        int seen = 0;
+        for (long j = 0; j < i; j++) {
+            long y = a->data[j];
+            unsigned long ay = y < 0 ? (unsigned long)(-(y + 1)) + 1UL
+                                     : (unsigned long)y;
+            if (ay == ax) seen = 1;
+        }
+        if (!seen) count++;
+    }
+    return count;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

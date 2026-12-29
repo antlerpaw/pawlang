@@ -119,7 +119,8 @@ const OPS = {
   "i32.lt_u": [0x49], "i32.gt_u": [0x4b],
   "i32.le_u": [0x4d], "i32.ge_u": [0x4f],
   "i64.add": [0x7c], "i64.sub": [0x7d], "i64.mul": [0x7e],
-  "i64.div_s": [0x7f], "i64.lt_s": [0x53],
+  "i64.div_s": [0x7f], "i64.eqz": [0x50], "i64.eq": [0x51],
+  "i64.lt_s": [0x53],
   "i64.gt_s": [0x55], "i64.le_s": [0x57],
   "i32.wrap_i64": [0xa7], "i64.extend_i32_s": [0xac],
 };

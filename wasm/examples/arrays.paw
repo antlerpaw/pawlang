@@ -1837,6 +1837,82 @@ fn productabs_null() -> int {
     return productabs(fresh);
 }
 
+fn uniqueabs_test() -> int {
+    let xs: int[] = [-3, 3, -5, 5, 5];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_sign() -> int {
+    let xs: int[] = [-2, 2];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_negative() -> int {
+    let xs: int[] = [-2, -3, -4];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return uniqueabs(flags);
+}
+
+fn uniqueabs_bool_true() -> int {
+    let flags: bool[] = [true, true];
+    return uniqueabs(flags);
+}
+
+fn uniqueabs_bool_false() -> int {
+    let flags: bool[] = [false, false];
+    return uniqueabs(flags);
+}
+
+fn uniqueabs_empty() -> int {
+    let xs: int[] = [];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_single() -> int {
+    let xs: int[] = [-42];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_zero() -> int {
+    let xs: int[] = [0, 0, -5, 5];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_int_min_pair() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_int_min_vs_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1, 2147483647];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_int_min_vs_neg_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647];
+    return uniqueabs(xs);
+}
+
+fn uniqueabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = uniqueabs(xs);
+    return v * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn uniqueabs_null() -> int {
+    let fresh: int[];
+    return uniqueabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2123,5 +2199,19 @@ fn main() -> int {
     print(productabs_int_min_one());
     print(productabs_int_min_two());
     print(productabs_original());
+    print(uniqueabs_test());
+    print(uniqueabs_sign());
+    print(uniqueabs_negative());
+    print(uniqueabs_bool());
+    print(uniqueabs_bool_true());
+    print(uniqueabs_bool_false());
+    print(uniqueabs_empty());
+    print(uniqueabs_single());
+    print(uniqueabs_zero());
+    print(uniqueabs_int_min_single());
+    print(uniqueabs_int_min_pair());
+    print(uniqueabs_int_min_vs_int_max());
+    print(uniqueabs_int_min_vs_neg_int_max());
+    print(uniqueabs_original());
     return 0;
 }

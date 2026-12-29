@@ -649,7 +649,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "minabs" || n == "argmin" ||
            n == "argmax" || n == "argmaxabs" || n == "argminabs" ||
            n == "medianabs" || n == "modeabs" || n == "rangeabs" ||
-           n == "productabs" || n == "exit" ||
+           n == "productabs" || n == "uniqueabs" || n == "exit" ||
            n == "char_at" || n == "substr" || n == "str_from_buf" || n == "chr" ||
            n == "int_to_str" || n == "str_to_int" ||
            n == "getenv" || n == "arg" || n == "arg_count" ||
@@ -700,7 +700,7 @@ fn expr_type(e: int) -> int {
             n == "minabs" || n == "argmin" ||
            n == "argmax" || n == "argmaxabs" || n == "argminabs" ||
             n == "medianabs" || n == "modeabs" || n == "rangeabs" ||
-            n == "productabs" || n == "char_at" ||
+            n == "productabs" || n == "uniqueabs" || n == "char_at" ||
             n == "str_to_int" || n == "arg_count" ||
             n == "write_file" || n == "exec") { return 1; }
         if (n == "substr" || n == "str_from_buf" || n == "chr" || n == "int_to_str" ||
@@ -1192,6 +1192,18 @@ fn gen_call(e: int) -> void {
         }
         gen_expr(node_a[e]);
         emit("    call $__arr_productabs");
+        return;
+    }
+    if (n == "uniqueabs") {
+        if (node_a[e] < 0 ||
+            (expr_type(node_a[e]) != 11 &&
+             expr_type(node_a[e]) != 13) ||
+            node_next[node_a[e]] >= 0) {
+            die("wasm backend: uniqueabs(array) needs one int or " +
+                "bool array");
+        }
+        gen_expr(node_a[e]);
+        emit("    call $__arr_uniqueabs");
         return;
     }
     if (n == "peek") {
@@ -4088,6 +4100,107 @@ fn gen_runtime() -> void {
         "end",
         "local.get 2",
         "i32.wrap_i64",
+        "return",
+        "  )",
+        "  (; uniqueabs: distinct abs(x) count, abs in i64 so abs(INT_MIN)=2147483648 stays distinct from INT_MAX, bool true=1 false=0, original never reordered, empty 0, null trap ;)",
+        "  (func $__arr_uniqueabs (param i32) (result i32)",
+        "    (local i32 i32 i32 i32 i64 i64)",
+        "local.get 0",
+        "i32.eqz",
+        "if",
+        "unreachable",
+        "end",
+        "i32.const 0",
+        "local.set 1",
+        "i32.const 0",
+        "local.set 2",
+        "block",
+        "loop",
+        "local.get 1",
+        "local.get 0",
+        "i32.load",
+        "i32.ge_s",
+        "br_if 1",
+        "local.get 0",
+        "i32.const 8",
+        "i32.add",
+        "i32.load",
+        "local.get 1",
+        "i32.const 4",
+        "i32.mul",
+        "i32.add",
+        "i32.load",
+        "i64.extend_i32_s",
+        "local.set 5",
+        "local.get 5",
+        "i64.const 0",
+        "i64.lt_s",
+        "if",
+        "i64.const 0",
+        "local.get 5",
+        "i64.sub",
+        "local.set 5",
+        "end",
+        "i32.const 0",
+        "local.set 4",
+        "i32.const 0",
+        "local.set 3",
+        "block",
+        "loop",
+        "local.get 3",
+        "local.get 1",
+        "i32.ge_s",
+        "br_if 1",
+        "local.get 0",
+        "i32.const 8",
+        "i32.add",
+        "i32.load",
+        "local.get 3",
+        "i32.const 4",
+        "i32.mul",
+        "i32.add",
+        "i32.load",
+        "i64.extend_i32_s",
+        "local.set 6",
+        "local.get 6",
+        "i64.const 0",
+        "i64.lt_s",
+        "if",
+        "i64.const 0",
+        "local.get 6",
+        "i64.sub",
+        "local.set 6",
+        "end",
+        "local.get 5",
+        "local.get 6",
+        "i64.eq",
+        "if",
+        "i32.const 1",
+        "local.set 4",
+        "end",
+        "local.get 3",
+        "i32.const 1",
+        "i32.add",
+        "local.set 3",
+        "br 0",
+        "end",
+        "end",
+        "local.get 4",
+        "i32.eqz",
+        "if",
+        "local.get 2",
+        "i32.const 1",
+        "i32.add",
+        "local.set 2",
+        "end",
+        "local.get 1",
+        "i32.const 1",
+        "i32.add",
+        "local.set 1",
+        "br 0",
+        "end",
+        "end",
+        "local.get 2",
         "return",
         "  )",
         "  (; median by rank selection: original never reordered ;)",

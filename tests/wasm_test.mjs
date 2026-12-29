@@ -465,7 +465,8 @@ check("arrays main log matches x86-64 parity output", () => {
     "2147483647", "197053",
     "24", "6", "24", "1", "0", "1", "42", "0",
     "2000000000", "0", "1410065408", "-2147483648", "0",
-    "-2147483648", "0", "4497053"]);
+    "-2147483648", "0", "4497053",
+    "2", "1", "3", "2", "1", "1", "0", "1", "2", "1", "1", "2", "2", "197053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -861,6 +862,23 @@ check("productabs basic/sign/negative/bool/bool-false/empty/single/zero/big/wrap
   assert.equal(arrays.ex.productabs_int_min_two(), 0);
   assert.equal(arrays.ex.productabs_original(), 4497053);
   assert.throws(() => arrays.ex.productabs_null(), WebAssembly.RuntimeError);
+});
+check("uniqueabs basic/sign/negative/bool/bool-true/bool-false/empty/single/zero/int-min-single/int-min-pair/int-min-vs-int-max/int-min-vs-neg-int-max/orig, null trap", () => {
+  assert.equal(arrays.ex.uniqueabs_test(), 2);
+  assert.equal(arrays.ex.uniqueabs_sign(), 1);
+  assert.equal(arrays.ex.uniqueabs_negative(), 3);
+  assert.equal(arrays.ex.uniqueabs_bool(), 2);
+  assert.equal(arrays.ex.uniqueabs_bool_true(), 1);
+  assert.equal(arrays.ex.uniqueabs_bool_false(), 1);
+  assert.equal(arrays.ex.uniqueabs_empty(), 0);
+  assert.equal(arrays.ex.uniqueabs_single(), 1);
+  assert.equal(arrays.ex.uniqueabs_zero(), 2);
+  assert.equal(arrays.ex.uniqueabs_int_min_single(), 1);
+  assert.equal(arrays.ex.uniqueabs_int_min_pair(), 1);
+  assert.equal(arrays.ex.uniqueabs_int_min_vs_int_max(), 2);
+  assert.equal(arrays.ex.uniqueabs_int_min_vs_neg_int_max(), 2);
+  assert.equal(arrays.ex.uniqueabs_original(), 197053);
+  assert.throws(() => arrays.ex.uniqueabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

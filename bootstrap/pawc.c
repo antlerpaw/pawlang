@@ -504,6 +504,7 @@ static const Builtin builtins[] = {
     { "modeabs", "n", 1, "paw_array_modeabs" },
     { "rangeabs", "n", 1, "paw_array_rangeabs" },
     { "productabs", "n", 1, "paw_array_productabs" },
+    { "uniqueabs", "n", 1, "paw_array_uniqueabs" },
     { "arg_count", "", 1, "paw_arg_count" },
     { "arg", "i", 2, "paw_arg" },
     { "read_line", "", 2, "paw_read_line" },
