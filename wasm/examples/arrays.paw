@@ -2070,6 +2070,78 @@ fn containsabs_null() -> int {
     return 0;
 }
 
+
+fn indexofabs_test() -> int {
+    let xs: int[] = [-3, 5];
+    return indexofabs(xs, 3);
+}
+
+fn indexofabs_sign() -> int {
+    let xs: int[] = [5, -3];
+    return indexofabs(xs, -3);
+}
+
+fn indexofabs_negative() -> int {
+    let xs: int[] = [-2, -3];
+    return indexofabs(xs, 3);
+}
+
+fn indexofabs_bool() -> int {
+    let flags: bool[] = [false, true];
+    return indexofabs(flags, -1);
+}
+
+fn indexofabs_bool_false() -> int {
+    let flags: bool[] = [true, false];
+    return indexofabs(flags, 0);
+}
+
+fn indexofabs_empty() -> int {
+    let xs: int[] = [];
+    return indexofabs(xs, 3);
+}
+
+fn indexofabs_single() -> int {
+    let xs: int[] = [-42];
+    return indexofabs(xs, 42);
+}
+
+fn indexofabs_zero() -> int {
+    let xs: int[] = [-5, 0];
+    return indexofabs(xs, 0);
+}
+
+fn indexofabs_no_match() -> int {
+    let xs: int[] = [-3, 3];
+    return indexofabs(xs, 4);
+}
+
+fn indexofabs_int_min_match() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return indexofabs(xs, -2147483647 - 1);
+}
+
+fn indexofabs_int_min_vs_int_max() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return indexofabs(xs, 2147483647);
+}
+
+fn indexofabs_int_max_match() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647];
+    return indexofabs(xs, 2147483647);
+}
+
+fn indexofabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = indexofabs(xs, 3);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn indexofabs_null() -> int {
+    let fresh: int[];
+    return indexofabs(fresh, 3);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -2396,5 +2468,18 @@ fn main() -> int {
     print(containsabs_int_min_vs_int_max());
     print(containsabs_int_max_match());
     print(containsabs_original());
+    print(indexofabs_test());
+    print(indexofabs_sign());
+    print(indexofabs_negative());
+    print(indexofabs_bool());
+    print(indexofabs_bool_false());
+    print(indexofabs_empty());
+    print(indexofabs_single());
+    print(indexofabs_zero());
+    print(indexofabs_no_match());
+    print(indexofabs_int_min_match());
+    print(indexofabs_int_min_vs_int_max());
+    print(indexofabs_int_max_match());
+    print(indexofabs_original());
     return 0;
 }

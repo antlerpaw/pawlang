@@ -78,7 +78,7 @@ send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
                  "position": {"line": 6, "character": 4}}})
 r = recv()
 labels = [i["label"] for i in r["result"]]
-for want in ("fn", "say", "spawn", "write_stderr", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "productabs", "uniqueabs", "countabs", "containsabs", "fib", "main"):
+for want in ("fn", "say", "spawn", "write_stderr", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "argminabs", "medianabs", "modeabs", "rangeabs", "productabs", "uniqueabs", "countabs", "containsabs", "indexofabs", "fib", "main"):
     assert want in labels, (want, labels)
 
 # didChange to a clean doc clears diagnostics
@@ -470,6 +470,25 @@ r = recv()
 assert "containsabs(arr, value) -> bool" in r["result"]["contents"]["value"], r
 assert "absolute value equal to abs(value)" in r["result"]["contents"]["value"], r
 assert "empty false" in r["result"]["contents"]["value"], r
+
+# hover over indexofabs builtin, completion already checked above
+indexofabs_doc = ("fn main() -> int {\n"
+               "    let xs: int[] = [-3, 3];\n"
+               "    print(indexofabs(xs, -3));\n"
+               "    return 0;\n"
+               "}\n")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 24},
+                 "contentChanges": [{"text": indexofabs_doc}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+send({"jsonrpc": "2.0", "id": 31, "method": "textDocument/hover",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 2, "character": 12}}})
+r = recv()
+assert "indexofabs(arr, value) -> int" in r["result"]["contents"]["value"], r
+assert "first index whose element has absolute value equal to abs(value)" in r["result"]["contents"]["value"], r
+assert "empty -1" in r["result"]["contents"]["value"], r
 
 send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
 r = recv()
