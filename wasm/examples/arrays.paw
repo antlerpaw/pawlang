@@ -1359,6 +1359,73 @@ fn argmax_null() -> int {
     return argmax(fresh);
 }
 
+fn argmaxabs_test() -> int {
+    let xs: int[] = [5, -9, 8, 2];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_all_same() -> int {
+    let xs: int[] = [-7, 7, -7];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_negative() -> int {
+    let xs: int[] = [-5, 3, -9];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_bool() -> int {
+    let flags: bool[] = [false, true, true];
+    return argmaxabs(flags);
+}
+
+fn argmaxabs_bool_same() -> int {
+    let flags: bool[] = [false, false, false];
+    return argmaxabs(flags);
+}
+
+fn argmaxabs_single() -> int {
+    let xs: int[] = [-7];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_zero() -> int {
+    let xs: int[] = [0, 0, 0];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_empty() -> int {
+    let xs: int[] = [];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_big() -> int {
+    let xs: int[] = [2000000000, -2000000000, 0];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_int_max() -> int {
+    let xs: int[] = [0, 2147483647, 5];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_int_min() -> int {
+    let xs: int[] = [2147483647, -2147483647 - 1, 5];
+    return argmaxabs(xs);
+}
+
+fn argmaxabs_original() -> int {
+    let xs: int[] = [1, -9, 9, 1, 3];
+    let v: int = argmaxabs(xs);
+    return v * 100000 + xs[0] * 10000 + xs[1] * 1000 +
+        xs[2] * 100 + xs[3] * 10 + xs[4];
+}
+
+fn argmaxabs_null() -> int {
+    let fresh: int[];
+    return argmaxabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -1562,5 +1629,16 @@ fn main() -> int {
     print(argmax_big());
     print(argmax_int_max());
     print(argmax_original());
+    print(argmaxabs_test());
+    print(argmaxabs_all_same());
+    print(argmaxabs_negative());
+    print(argmaxabs_bool());
+    print(argmaxabs_bool_same());
+    print(argmaxabs_single());
+    print(argmaxabs_zero());
+    print(argmaxabs_big());
+    print(argmaxabs_int_max());
+    print(argmaxabs_int_min());
+    print(argmaxabs_original());
     return 0;
 }

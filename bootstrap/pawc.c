@@ -492,7 +492,7 @@ static int expr_type(Node *e) {
             !strcmp(n, "sumabs") || !strcmp(n, "meanabs") ||
             !strcmp(n, "maxabs") ||
             !strcmp(n, "minabs") || !strcmp(n, "argmin") ||
-            !strcmp(n, "argmax") ||
+            !strcmp(n, "argmax") || !strcmp(n, "argmaxabs") ||
             !strcmp(n, "char_at") ||
             !strcmp(n, "write_file") || !strcmp(n, "arg_count") ||
             !strcmp(n, "str_to_int") || !strcmp(n, "exec")) return 1;
@@ -589,6 +589,7 @@ static void gen_call(Node *e) {
     else if (!strcmp(n, "minabs")) sym = "paw_array_minabs";
     else if (!strcmp(n, "argmin")) sym = "paw_array_argmin";
     else if (!strcmp(n, "argmax")) sym = "paw_array_argmax";
+    else if (!strcmp(n, "argmaxabs")) sym = "paw_array_argmaxabs";
     else if (!strcmp(n, "arg_count")) sym = "paw_arg_count";
     else if (!strcmp(n, "arg")) sym = "paw_arg";
     else if (!strcmp(n, "read_line")) sym = "paw_read_line";

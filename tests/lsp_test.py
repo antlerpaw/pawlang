@@ -78,7 +78,7 @@ send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
                  "position": {"line": 6, "character": 4}}})
 r = recv()
 labels = [i["label"] for i in r["result"]]
-for want in ("fn", "say", "spawn", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "fib", "main"):
+for want in ("fn", "say", "spawn", "read_line", "mode", "unique", "variance", "stddev", "rms", "sumsq", "sumabs", "meanabs", "maxabs", "minabs", "argmin", "argmax", "argmaxabs", "fib", "main"):
     assert want in labels, (want, labels)
 
 # didChange to a clean doc clears diagnostics
@@ -304,6 +304,24 @@ send({"jsonrpc": "2.0", "id": 21, "method": "textDocument/hover",
 r = recv()
 assert "argmax(arr) -> int" in r["result"]["contents"]["value"], r
 assert "first index of largest" in r["result"]["contents"]["value"], r
+
+# hover over argmaxabs builtin, completion already checked above
+argmaxabs_doc = ("fn main() -> int {\n"
+                "    let xs: int[] = [5, -9, 8, 2];\n"
+                "    print(argmaxabs(xs));\n"
+                "    return 0;\n"
+                "}\n")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 15},
+                 "contentChanges": [{"text": argmaxabs_doc}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+send({"jsonrpc": "2.0", "id": 22, "method": "textDocument/hover",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 2, "character": 11}}})
+r = recv()
+assert "argmaxabs(arr) -> int" in r["result"]["contents"]["value"], r
+assert "largest absolute value" in r["result"]["contents"]["value"], r
 
 send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
 r = recv()
