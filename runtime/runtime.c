@@ -1130,6 +1130,45 @@ long paw_array_varianceabs(PawArray *a) {
     long denominator = (long)(n * n);
     return (long)(int)(numerator / denominator);
 }
+long paw_array_stddevabs(PawArray *a) {
+    /* stddevabs(arr): floor(sqrt(varianceabs(arr))) exactly
+     * like stddev over variance: the exact variance of
+     * absolute values in i64 (ax=abs(x) widened, so
+     * abs(INT_MIN)=2147483648) wraps in i32 first, and a
+     * wrapped variance <= 0 (zero, or negative on a big
+     * array) gives 0, so stddevabs([-3, 3])=0,
+     * stddevabs([0, 4])=2, stddevabs([0, 2])=1,
+     * stddevabs([INT_MIN, 0])=0 and
+     * stddevabs([INT_MAX, 0])=0 because varianceabs there
+     * wraps to -1073741824. Bool[] true=1, false=0.
+     * Original never reordered. Empty and null panic like
+     * stddev. Unsigned i64 intermediates wrap like wasm. */
+    paw_array_check_live(a, "stddevabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: stddevabs on empty array\n");
+        exit(1);
+    }
+    unsigned long n = (unsigned long)a->len;
+    unsigned long sum = 0;
+    unsigned long sumsq = 0;
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        unsigned long ax = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                                 : (unsigned long)x;
+        sum += ax;
+        sumsq += ax * ax;
+    }
+    long var = (long)(int)((long)(n * sumsq - sum * sum) / (long)(n * n));
+    if (var <= 0) return 0;
+    long lo = 0;
+    long hi = 46341;
+    while (lo < hi) {
+        long mid = (lo + hi + 1) / 2;
+        if (mid * mid <= var) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo;
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */

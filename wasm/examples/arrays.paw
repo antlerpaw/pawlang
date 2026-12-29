@@ -2269,6 +2269,77 @@ fn varianceabs_null() -> int {
     return varianceabs(fresh);
 }
 
+fn stddevabs_test() -> int {
+    let xs: int[] = [0, -4, 4, 8];
+    return stddevabs(xs);
+}
+
+fn stddevabs_sign() -> int {
+    let xs: int[] = [-3, 3];
+    return stddevabs(xs);
+}
+
+fn stddevabs_negative() -> int {
+    let xs: int[] = [-1, -2, -3, -4];
+    return stddevabs(xs);
+}
+
+fn stddevabs_bool() -> int {
+    let flags: bool[] = [true, false, true, false];
+    return stddevabs(flags);
+}
+
+fn stddevabs_bool_same() -> int {
+    let flags: bool[] = [true, true, true];
+    return stddevabs(flags);
+}
+
+fn stddevabs_single() -> int {
+    let xs: int[] = [-42];
+    return stddevabs(xs);
+}
+
+fn stddevabs_floor() -> int {
+    let xs: int[] = [0, 3];
+    return stddevabs(xs);
+}
+
+fn stddevabs_zero_four() -> int {
+    let xs: int[] = [0, 4];
+    return stddevabs(xs);
+}
+
+fn stddevabs_zero_two() -> int {
+    let xs: int[] = [0, 2];
+    return stddevabs(xs);
+}
+
+fn stddevabs_int_max() -> int {
+    let xs: int[] = [2147483647, 0];
+    return stddevabs(xs);
+}
+
+fn stddevabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return stddevabs(xs);
+}
+
+fn stddevabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = stddevabs(xs);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn stddevabs_empty() -> int {
+    let xs: int[] = [];
+    return stddevabs(xs);
+}
+
+fn stddevabs_null() -> int {
+    let fresh: int[];
+    return stddevabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());

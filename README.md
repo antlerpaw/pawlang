@@ -346,6 +346,25 @@ fn main() -> int {
   in `i32`, so `varianceabs([INT_MIN, 0])` is `0` and
   `varianceabs([INT_MAX, 0])` is `-1073741824`; empty
   and null arrays panic, like `variance`),
+  `stddevabs(arr)` (returns `int`; population standard
+  deviation of the absolute values of an `int[]`, and of
+  a `bool[]` counting `true` as `1` and `false` as
+  `0`, as the integer floor square root of
+  `varianceabs(arr)` exactly like `stddev` over
+  `variance`: the exact `i64` variance of absolute
+  values wraps in `i32` first and a wrapped variance
+  of `0` or negative gives `0`, so `-3` and `3` count
+  together and `stddevabs([-3, 3])` is `0`,
+  `stddevabs([0, 4])` is `2` and `stddevabs([0, 2])`
+  is `1` while a mixed `bool[]` is `0`; the original
+  array is not reordered; each element is widened to
+  `i64` before `abs`, so `abs(INT_MIN)` is `2147483648`
+  in the `i64` intermediate, `i64` intermediates wrap
+  identically on native and wasm, so
+  `stddevabs([INT_MIN, 0])` is `0` and
+  `stddevabs([INT_MAX, 0])` is `0` because
+  `varianceabs` there wraps to `-1073741824`; empty
+  and null arrays panic, like `stddev`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -586,6 +605,23 @@ fn main() -> int {
   varianceabs([INT_MIN,0])=0 a
   varianceabs([INT_MAX,0])=-1073741824; pusta i null
   panika, jak variance.
+  `stddevabs(arr)` zwraca int: odchylenie standardowe
+  populacyjne wartosci bezwzglednych int[] (bool[]
+  true=1, false=0), calkowity pierwiastek w dol
+  z varianceabs(arr) dokladnie jak stddev
+  z variance: dokladna wariancja i64 wartosci
+  bezwzglednych najpierw zawija sie w i32,
+  a zawinieta wariancja 0 albo ujemna daje 0, wiec
+  -3 i 3 licza sie razem i stddevabs([-3,3])=0,
+  stddevabs([0,4])=2 a stddevabs([0,2])=1,
+  mieszany bool[] daje 0; oryginal bez zmian
+  kolejnosci; element poszerzany do i64 przed abs,
+  wiec abs(INT_MIN)=2147483648 w posrednim i64,
+  posrednie i64 zawijaja tak samo native i wasm,
+  wiec stddevabs([INT_MIN,0])=0 a
+  stddevabs([INT_MAX,0])=0, bo varianceabs zawija
+  tam do -1073741824; pusta i null panika, jak
+  stddev.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -623,6 +659,7 @@ fn main() -> int {
   `indexofabs(arr,v)->int` first i abs(x)==abs(v)|-1;-3+3 match 3 and -3;bool true=1 false=0, v=-1 finds first true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN],INT_MIN=0; [INT_MIN],INT_MAX=-1);empty=-1;null=panic/trap.
   `lastindexofabs(arr,v)->int` last i abs(x)==abs(v)|-1;-3+3 match 3 and -3;bool true=1 false=0, v=-1 finds last true;orig order kept;i64 abs INT_MIN=2147483648 distinct from INT_MAX ([INT_MIN,0,INT_MIN],INT_MIN=2; [INT_MIN],INT_MAX=-1);empty=-1;null=panic/trap.
   `varianceabs(arr)->int` population var of abs(x);(n*sum(ax*ax)-sum(ax)^2)/(n*n) trunc0;-3+3 together ([-3,3]=0);bool true=1 false=0 mixed=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps;result i32 wraps ([INT_MIN,0]=0, [INT_MAX,0]=-1073741824);empty|null=panic/trap.
+  `stddevabs(arr)->int` population;floor sqrt(varianceabs) like stddev/variance;var wraps i32 first, var<=0=0;-3+3 together ([-3,3]=0,[0,4]=2,[0,2]=1);bool true=1 false=0 mixed=0;orig order kept;i64 abs INT_MIN=2147483648;i64 wraps ([INT_MIN,0]=0,[INT_MAX,0]=0 var wraps neg);empty|null=panic/trap.
 
 ## Build and run
 
@@ -834,6 +871,9 @@ Checked, with a panic on violation:
   `varianceabs` on a null or empty array
   (`pawlang: panic: varianceabs on null array` /
   `pawlang: panic: varianceabs on empty array`),
+  `stddevabs` on a null or empty array
+  (`pawlang: panic: stddevabs on null array` /
+  `pawlang: panic: stddevabs on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -891,7 +931,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -1040,6 +1080,15 @@ values by the exact `i64` formula
 toward zero (each element widened to `i64` before
 `abs`, so `abs(INT_MIN)` is `2147483648` there, `-3`
 and `3` count together so `[-3, 3]` is `0`, without
+reordering the original, empty/null trap) and
+`stddevabs` the population standard deviation of the
+absolute values as the integer floor square root of
+that variance exactly like `stddev` over `variance`
+(each element widened to `i64` before `abs`, so
+`abs(INT_MIN)` is `2147483648` there, `-3` and `3`
+count together so `[-3, 3]` is `0`, `[0, 4]` is `2`
+and `[0, 2]` is `1`, the variance wraps in `i32`
+first and `0` or negative gives `0`, without
 reordering the original, empty/null trap);
 null/out-of-bounds
 traps) with

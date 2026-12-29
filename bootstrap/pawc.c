@@ -510,6 +510,7 @@ static const Builtin builtins[] = {
     { "indexofabs", "ni", 1, "paw_array_indexofabs" },
     { "lastindexofabs", "ni", 1, "paw_array_lastindexofabs" },
     { "varianceabs", "n", 1, "paw_array_varianceabs" },
+    { "stddevabs", "n", 1, "paw_array_stddevabs" },
     { "arg_count", "", 1, "paw_arg_count" },
     { "arg", "i", 2, "paw_arg" },
     { "read_line", "", 2, "paw_read_line" },

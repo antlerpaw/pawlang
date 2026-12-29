@@ -140,7 +140,9 @@ for spec in \
   "indexofabs_null|pawlang: panic: indexofabs on null array" \
   "lastindexofabs_null|pawlang: panic: lastindexofabs on null array" \
   "varianceabs_null|pawlang: panic: varianceabs on null array" \
-  "varianceabs_empty|pawlang: panic: varianceabs on empty array"
+  "varianceabs_empty|pawlang: panic: varianceabs on empty array" \
+  "stddevabs_null|pawlang: panic: stddevabs on null array" \
+  "stddevabs_empty|pawlang: panic: stddevabs on empty array"
 do
   name="${spec%%|*}"; expected="${spec#*|}"
   if compile_paw "$name"; then

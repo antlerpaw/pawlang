@@ -961,6 +961,22 @@ check("varianceabs basic/sign/negative/bool/bool-same/single/int-max/int-min/ori
   assert.throws(() => arrays.ex.varianceabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.varianceabs_null(), WebAssembly.RuntimeError);
 });
+check("stddevabs basic/sign/negative/bool/bool-same/single/floor/zero-four/zero-two/int-max/int-min/orig, empty and null trap", () => {
+  assert.equal(arrays.ex.stddevabs_test(), 2);
+  assert.equal(arrays.ex.stddevabs_sign(), 0);
+  assert.equal(arrays.ex.stddevabs_negative(), 1);
+  assert.equal(arrays.ex.stddevabs_bool(), 0);
+  assert.equal(arrays.ex.stddevabs_bool_same(), 0);
+  assert.equal(arrays.ex.stddevabs_single(), 0);
+  assert.equal(arrays.ex.stddevabs_floor(), 1);
+  assert.equal(arrays.ex.stddevabs_zero_four(), 2);
+  assert.equal(arrays.ex.stddevabs_zero_two(), 1);
+  assert.equal(arrays.ex.stddevabs_int_max(), 0);
+  assert.equal(arrays.ex.stddevabs_int_min(), 0);
+  assert.equal(arrays.ex.stddevabs_original(), 97053);
+  assert.throws(() => arrays.ex.stddevabs_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.stddevabs_null(), WebAssembly.RuntimeError);
+});
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);
   assert.throws(() => arrays.ex.get_at(3), WebAssembly.RuntimeError);

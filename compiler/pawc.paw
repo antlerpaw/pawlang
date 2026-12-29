@@ -622,6 +622,7 @@ fn init_builtins() -> void {
     builtin("indexofabs", "ni", 1, "paw_array_indexofabs");
     builtin("lastindexofabs", "ni", 1, "paw_array_lastindexofabs");
     builtin("varianceabs", "n", 1, "paw_array_varianceabs");
+    builtin("stddevabs", "n", 1, "paw_array_stddevabs");
     builtin("arg_count", "", 1, "paw_arg_count");
     builtin("arg", "i", 2, "paw_arg");
     builtin("read_line", "", 2, "paw_read_line");
