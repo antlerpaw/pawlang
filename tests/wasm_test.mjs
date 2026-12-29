@@ -476,7 +476,9 @@ check("arrays main log matches x86-64 parity output", () => {
     "4", "3", "3", "2", "0", "1", "5", "0", "1073741823",
     "1073741824", "-2147483648", "497053",
     "2", "0", "0", "1", "0", "0", "0", "0", "1073741823",
-    "1073741824", "0", "97053"]);
+    "1073741824", "0", "97053",
+    "2", "0", "0", "1", "0", "1", "0", "0", "0", "0",
+    "1073741823", "1073741824", "0", "0", "97053"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -1049,6 +1051,25 @@ check("meandevabs basic/sign/positive/negative/bool/bool-same/single/zero/int-ma
   assert.equal(arrays.ex.meandevabs_original(), 97053);
   assert.throws(() => arrays.ex.meandevabs_empty(), WebAssembly.RuntimeError);
   assert.throws(() => arrays.ex.meandevabs_null(), WebAssembly.RuntimeError);
+});
+check("madabs basic/sign/positive/negative/outlier/even-trunc/bool/bool-same/single/zero/int-max/int-min/int-min-single/int-min-pair/orig, empty/null trap", () => {
+  assert.equal(arrays.ex.madabs_test(), 2);
+  assert.equal(arrays.ex.madabs_sign(), 0);
+  assert.equal(arrays.ex.madabs_positive(), 0);
+  assert.equal(arrays.ex.madabs_negative(), 1);
+  assert.equal(arrays.ex.madabs_outlier(), 0);
+  assert.equal(arrays.ex.madabs_even_trunc(), 1);
+  assert.equal(arrays.ex.madabs_bool(), 0);
+  assert.equal(arrays.ex.madabs_bool_same(), 0);
+  assert.equal(arrays.ex.madabs_single(), 0);
+  assert.equal(arrays.ex.madabs_zero(), 0);
+  assert.equal(arrays.ex.madabs_int_max(), 1073741823);
+  assert.equal(arrays.ex.madabs_int_min(), 1073741824);
+  assert.equal(arrays.ex.madabs_int_min_single(), 0);
+  assert.equal(arrays.ex.madabs_int_min_pair(), 0);
+  assert.equal(arrays.ex.madabs_original(), 97053);
+  assert.throws(() => arrays.ex.madabs_empty(), WebAssembly.RuntimeError);
+  assert.throws(() => arrays.ex.madabs_null(), WebAssembly.RuntimeError);
 });
 check("array bounds trap like the x86-64 panic", () => {
   assert.equal(arrays.ex.get_at(0), 10);

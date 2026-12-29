@@ -2639,6 +2639,92 @@ fn meandevabs_null() -> int {
     return meandevabs(fresh);
 }
 
+fn madabs_test() -> int {
+    let xs: int[] = [0, -4, 4, 8];
+    return madabs(xs);
+}
+
+fn madabs_sign() -> int {
+    let xs: int[] = [-3, 4];
+    return madabs(xs);
+}
+
+fn madabs_positive() -> int {
+    let xs: int[] = [3, 4];
+    return madabs(xs);
+}
+
+fn madabs_negative() -> int {
+    let xs: int[] = [-1, -2, -3, -4];
+    return madabs(xs);
+}
+
+fn madabs_outlier() -> int {
+    let xs: int[] = [0, 0, -10];
+    return madabs(xs);
+}
+
+fn madabs_even_trunc() -> int {
+    let xs: int[] = [0, -3];
+    return madabs(xs);
+}
+
+fn madabs_bool() -> int {
+    let flags: bool[] = [true, false];
+    return madabs(flags);
+}
+
+fn madabs_bool_same() -> int {
+    let flags: bool[] = [true, true];
+    return madabs(flags);
+}
+
+fn madabs_single() -> int {
+    let xs: int[] = [-5];
+    return madabs(xs);
+}
+
+fn madabs_zero() -> int {
+    let xs: int[] = [0, 0];
+    return madabs(xs);
+}
+
+fn madabs_int_max() -> int {
+    let xs: int[] = [2147483647, 0];
+    return madabs(xs);
+}
+
+fn madabs_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return madabs(xs);
+}
+
+fn madabs_int_min_single() -> int {
+    let xs: int[] = [-2147483647 - 1];
+    return madabs(xs);
+}
+
+fn madabs_int_min_pair() -> int {
+    let xs: int[] = [-2147483647 - 1, -2147483647 - 1];
+    return madabs(xs);
+}
+
+fn madabs_original() -> int {
+    let xs: int[] = [-3, 5, 3];
+    let v: int = madabs(xs);
+    return (v + 1) * 100000 + xs[0] * 1000 + xs[1] * 10 + xs[2];
+}
+
+fn madabs_empty() -> int {
+    let xs: int[] = [];
+    return madabs(xs);
+}
+
+fn madabs_null() -> int {
+    let fresh: int[];
+    return madabs(fresh);
+}
+
 fn main() -> int {
     print("arrays parity");
     print(null_len());
@@ -3029,5 +3115,20 @@ fn main() -> int {
     print(meandevabs_int_min());
     print(meandevabs_int_min_single());
     print(meandevabs_original());
+    print(madabs_test());
+    print(madabs_sign());
+    print(madabs_positive());
+    print(madabs_negative());
+    print(madabs_outlier());
+    print(madabs_even_trunc());
+    print(madabs_bool());
+    print(madabs_bool_same());
+    print(madabs_single());
+    print(madabs_zero());
+    print(madabs_int_max());
+    print(madabs_int_min());
+    print(madabs_int_min_single());
+    print(madabs_int_min_pair());
+    print(madabs_original());
     return 0;
 }

@@ -438,6 +438,29 @@ fn main() -> int {
   `meandevabs([INT_MAX, 0])` is `1073741823` and
   `meandevabs([INT_MIN, 0])` is `1073741824`; empty
   and null arrays panic, like `meanabs`),
+  `madabs(arr)` (returns `int`; median absolute
+  deviation of the absolute values of an `int[]`, and
+  of a `bool[]` counting `true` as `1` and `false` as
+  `0`: `median(|abs(x)-center|)` where `center` is
+  `medianabs` kept in `i64` without the `i32` wrap,
+  like `meanabs` in `meandevabs` (odd middle abs,
+  even truncating mean of the two middle abs values),
+  then the median of the deviations the same way in
+  `i64`, so `madabs([0, 4])` is `2`,
+  `madabs([0, -4, 4, 8])` is `2`,
+  `madabs([0, 0, -10])` is `0`, `madabs([0, -3])` is
+  `1`, `madabs([-3, 4])` is `0`, `madabs([3, 4])` is
+  `0`, `madabs([-5])` is `0` and `madabs([0, 0])` is
+  `0` while a mixed `bool[]` is `0` and
+  `madabs([true, true])` is `0`; the original array
+  is not reordered; each element is widened to `i64`
+  before `abs`, so `abs(INT_MIN)` is `2147483648` in
+  the `i64` intermediate and the result wraps in
+  `i32`, so `madabs([INT_MIN])` is `0`,
+  `madabs([INT_MIN, INT_MIN])` is `0`,
+  `madabs([INT_MAX, 0])` is `1073741823` and
+  `madabs([INT_MIN, 0])` is `1073741824`; empty and
+  null arrays panic, like `medianabs`),
   `char_at`, `substr`, `chr`, `int_to_str`, `str_to_int`,
   `read_file`, `write_file`, `read_line`, `read_bytes`,
   `stdin_eof`, `write_stdout`, `arg_count`, `arg`, `exit`,
@@ -756,6 +779,25 @@ fn main() -> int {
   meandevabs([INT_MAX,0])=1073741823 a
   meandevabs([INT_MIN,0])=1073741824; pusta i null
   panika, jak meanabs.
+  `madabs(arr)` zwraca int: medianowe odchylenie
+  bezwzgledne wartosci bezwzglednych int[] (bool[]
+  true=1, false=0): median(|abs(x)-center|), gdzie
+  center to medianabs trzymane w i64 bez zawijania
+  i32, jak meanabs w meandevabs (nieparzyste srodkowe
+  abs, parzyste srednia z obcieciem dwoch srodkowych
+  abs), potem mediana odchylen tak samo w i64, wiec
+  madabs([0,4])=2, madabs([0,-4,4,8])=2,
+  madabs([0,0,-10])=0, madabs([0,-3])=1,
+  madabs([-3,4])=0, madabs([3,4])=0, madabs([-5])=0
+  a madabs([0,0])=0, mieszany bool[] daje 0 a
+  madabs([true,true])=0; oryginal bez zmian
+  kolejnosci; element poszerzany do i64 przed abs,
+  wiec abs(INT_MIN)=2147483648 w posrednim i64 a
+  wynik zawija w i32, wiec madabs([INT_MIN])=0,
+  madabs([INT_MIN,INT_MIN])=0,
+  madabs([INT_MAX,0])=1073741823 a
+  madabs([INT_MIN,0])=1073741824; pusta i null
+  panika, jak medianabs.
 - SZ: `insert(arr,i,v)` i=0..len;len=append;shift R;
   i>len|null=panic/trap;native=wasm.
   `reverse(arr)` in-place;empty/single=noop;null=panic/trap.
@@ -802,6 +844,8 @@ fn main() -> int {
   `midrangeabs(arr)->int` (min(abs(x))+max(abs(x)))/2 trunc0;[-3,4]=3,[3,4]=3,[-5]=5,[0,0]=0;bool true=1 false=0 mixed=0,[true,true]=1;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN]=INT_MIN,[INT_MAX,0]=1073741823,[INT_MIN,0]=1073741824);empty|null=panic/trap.
 
   `meandevabs(arr)->int` meanabs_i64=trunc(sum(abs(x))/n) no i32 wrap;then trunc(sum(|abs(x)-meanabs|)/n);[0,4]=2,[0,-4,4,8]=2,[-3,4]=0,[3,4]=0,[-5]=0,[0,0]=0;bool true=1 false=0 mixed=0,[true,true]=0;orig order kept;i64 abs INT_MIN=2147483648;i64 sums wrap signed trunc div like meanabs;result i32 wraps ([INT_MIN]=0,[INT_MAX,0]=1073741823,[INT_MIN,0]=1073741824);empty|null=panic/trap.
+
+  `madabs(arr)->int` center=medianabs_i64 no i32 wrap like meanabs in meandevabs (odd=middle abs,even=trunc mean of 2 middle abs);then median(|abs(x)-center|) same way in i64;[0,4]=2,[0,-4,4,8]=2,[0,0,-10]=0,[0,-3]=1,[-3,4]=0,[3,4]=0,[-5]=0,[0,0]=0;bool true=1 false=0 mixed=0,[true,true]=0;orig order kept;i64 abs INT_MIN=2147483648;result i32 wraps ([INT_MIN]=0,[INT_MIN,INT_MIN]=0,[INT_MAX,0]=1073741823,[INT_MIN,0]=1073741824);empty|null=panic/trap.
 
 ## Build and run
 
@@ -1028,6 +1072,9 @@ Checked, with a panic on violation:
   `meandevabs` on a null or empty array
   (`pawlang: panic: meandevabs on null array` /
   `pawlang: panic: meandevabs on empty array`),
+  `madabs` on a null or empty array
+  (`pawlang: panic: madabs on null array` /
+  `pawlang: panic: madabs on empty array`),
   and `len`.
 - String indexing `s[i]` and `char_at(s, i)`: negative index or
   index at or past the length panics with index and length.
@@ -1085,7 +1132,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`/`rmsabs`/`sumsqabs`/`midrangeabs`/`meandevabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`/`rmsabs`/`sumsqabs`/`midrangeabs`/`meandevabs`/`madabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
@@ -1290,7 +1337,22 @@ signed truncating division like `meanabs` and the
 result wraps in `i32` so `[INT_MIN]` is `0`,
 `[INT_MAX, 0]` is `1073741823` and `[INT_MIN, 0]` is
 `1073741824`, without reordering the original,
-empty/null trap);
+empty/null trap) and
+`madabs` the median absolute deviation of the
+absolute values, `median(|abs(x)-center|)` where
+`center` is `medianabs` kept in `i64` without the
+`i32` wrap like `meanabs` in `meandevabs`, then the
+median of the deviations the same way in `i64`
+(each element widened to `i64` before `abs`, so
+`abs(INT_MIN)` is `2147483648` there, `[0, 4]` is
+`2`, `[0, -4, 4, 8]` is `2`, `[0, 0, -10]` is `0`,
+`[0, -3]` is `1`, `[-3, 4]` is `0`, `[3, 4]` is
+`0`, `[-5]` is `0`, `[0, 0]` is `0`, mixed `bool[]`
+is `0` and `[true, true]` is `0`, the result wraps
+in `i32` so `[INT_MIN]` is `0`, `[INT_MIN, INT_MIN]`
+is `0`, `[INT_MAX, 0]` is `1073741823` and
+`[INT_MIN, 0]` is `1073741824`, without reordering
+the original, empty/null trap);
 null/out-of-bounds
 traps) with
 doubling growth, row aliasing, array params/returns/globals, on

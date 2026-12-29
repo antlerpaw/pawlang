@@ -1317,6 +1317,67 @@ long paw_array_meandevabs(PawArray *a) {
     }
     return (long)(int)((long)dev_total / a->len);
 }
+long paw_array_madabs(PawArray *a) {
+    /* madabs(arr): median absolute deviation of the
+     * absolute values of an int[] (bool[] counts true as
+     * 1, false as 0), that is median(|abs(x) - center|)
+     * where center is medianabs kept in i64: after
+     * sorting a copy of abs(x), the middle abs value for
+     * odd length and the truncating mean of the two
+     * middle abs values for even length, exactly like
+     * medianabs except the center is not wrapped in i32
+     * before the deviations, like meanabs is kept in i64
+     * in meandevabs. The deviations are then sorted in
+     * the same copy and their median is taken the same
+     * way (odd middle, even truncating mean of the two
+     * middle deviations in i64), so madabs([0, 4])=2
+     * (center 2, deviations 2 and 2),
+     * madabs([0, -4, 4, 8])=2 (center 4, deviations 4,
+     * 0, 0, 4), madabs([0, 0, -10])=0 (center 0,
+     * deviations 0, 0, 10), madabs([0, -3])=1 (center 1,
+     * deviations 1 and 2, truncating mean 1),
+     * madabs([-3, 4])=0 (center 3, deviations 0 and 1),
+     * madabs([3, 4])=0, madabs([-5])=0,
+     * madabs([0, 0])=0 and a mixed bool[] is 0 while
+     * [true, true] is 0. The original array is never
+     * reordered. Each element is widened to i64 before
+     * abs, so abs(INT_MIN)=2147483648 in the i64
+     * intermediate (computed in unsigned long so there
+     * is no signed overflow UB, identically to the wasm
+     * backend) and the result wraps in i32, so
+     * madabs([INT_MIN])=0 (center 2147483648 in i64,
+     * deviation 0), madabs([INT_MIN, INT_MIN])=0,
+     * madabs([INT_MAX, 0])=1073741823 and
+     * madabs([INT_MIN, 0])=1073741824. Empty and null
+     * panic like medianabs. */
+    paw_array_check_live(a, "madabs");
+    if (a->len == 0) {
+        fprintf(stderr, "pawlang: panic: madabs on empty array\n");
+        exit(1);
+    }
+    unsigned long *copy = paw_xcalloc((size_t)a->len,
+                                      sizeof(unsigned long),
+                                      "madabs copy");
+    for (long i = 0; i < a->len; i++) {
+        long x = a->data[i];
+        copy[i] = x < 0 ? (unsigned long)(-(x + 1)) + 1UL
+                        : (unsigned long)x;
+    }
+    qsort(copy, (size_t)a->len, sizeof(unsigned long),
+          paw_ulong_cmp);
+    unsigned long center = (copy[(a->len - 1) / 2] +
+                            copy[a->len / 2]) / 2;
+    for (long i = 0; i < a->len; i++) {
+        copy[i] = copy[i] >= center ? copy[i] - center
+                                    : center - copy[i];
+    }
+    qsort(copy, (size_t)a->len, sizeof(unsigned long),
+          paw_ulong_cmp);
+    unsigned long lo = copy[(a->len - 1) / 2];
+    unsigned long hi = copy[a->len / 2];
+    free(copy);
+    return (long)(int)((lo + hi) / 2);
+}
 long paw_array_len(PawArray *a) {
     /* An uninitialised array global is NULL; len of it is 0.
      * Indexing or pushing it still panics above. */
