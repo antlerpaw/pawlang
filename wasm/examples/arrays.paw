@@ -1918,6 +1918,26 @@ fn countabs_test() -> int {
     return countabs(xs, 3);
 }
 
+fn countgt_signed_negative() -> int {
+    let xs: int[] = [-2147483647 - 1, -3, 0, 8, 2147483647];
+    return countgt(xs, -1);
+}
+
+fn countgt_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return countgt(flags, 0);
+}
+
+fn countgt_empty() -> int {
+    let xs: int[] = [];
+    return countgt(xs, -2147483647 - 1);
+}
+
+fn countgt_int_max_threshold() -> int {
+    let xs: int[] = [-2147483647 - 1, -1, 0, 2147483647];
+    return countgt(xs, 2147483647);
+}
+
 fn countabs_sign() -> int {
     let xs: int[] = [-3, 3, -5, 5, 3];
     return countabs(xs, -3);

@@ -288,6 +288,9 @@ fn main() -> int {
   wasm, so `countabs([INT_MIN], INT_MIN)` is `1` and
   `countabs([INT_MIN], INT_MAX)` is `0`; empty is `0`,
   a null array panics, like `count`),
+  `countgt(arr, threshold)` (returns `int`; number of int/bool
+  elements strictly greater than the signed threshold; bool true
+  is `1` and false is `0`; empty is `0`, null panics),
   `containsabs(arr, value)` (returns `bool`; true if
   some element of an `int[]` has absolute value equal
   to `abs(value)`, and of a `bool[]` counting `true`
@@ -651,6 +654,9 @@ fn main() -> int {
   native i wasm, wiec countabs([INT_MIN], INT_MIN)=1
   a countabs([INT_MIN], INT_MAX)=0; pusta daje 0,
   null panika, jak count.
+  `countgt(arr, prog)` zwraca int: liczba elementow int/bool
+  wiekszych od signed progu; true=1, false=0; pusta daje 0,
+  null panikuje.
   `containsabs(arr, wartosc)` zwraca bool: true gdy
   jakis element int[] ma wartosc bezwzgledna rowna
   abs(wartosc) (bool[] true=1, false=0, wiec

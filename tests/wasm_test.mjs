@@ -908,6 +908,12 @@ check("countabs basic/sign/negative/bool/bool-false/empty/single/zero/no-match/i
   assert.equal(arrays.ex.countabs_original(), 197053);
   assert.throws(() => arrays.ex.countabs_null(), WebAssembly.RuntimeError);
 });
+check("countgt signed threshold/bool/empty/int-max threshold", () => {
+  assert.equal(arrays.ex.countgt_signed_negative(), 3);
+  assert.equal(arrays.ex.countgt_bool(), 2);
+  assert.equal(arrays.ex.countgt_empty(), 0);
+  assert.equal(arrays.ex.countgt_int_max_threshold(), 0);
+});
 check("containsabs basic/sign/negative/bool/bool-false/empty/single/zero/no-match/int-min-match/int-min-vs-int-max/int-max-match/orig, null trap", () => {
   assert.equal(arrays.ex.containsabs_test(), 1);
   assert.equal(arrays.ex.containsabs_sign(), 1);
