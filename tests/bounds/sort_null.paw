@@ -1,0 +1,6 @@
+fn main() -> int {
+    let values: int[];
+    sort(values);
+    print("should-not-reach");
+    return 0;
+}

@@ -60,6 +60,8 @@ bad = [
     ("type mismatch", program('let xs: int[] = []; push(xs, "no");')),
     ("type mismatch", program('insert([1], 0, "no");')),
     ("type mismatch", program('sum(["no"]);')),
+    ("type mismatch", program('sort(["no"]);')),
+    ("type mismatch", program('sort([[1]]);')),
     ("type mismatch", program('print("abc"[true]);')),
     ("indexed assignment requires an array", program('let s: string = "abc"; s[0] = 0;')),
     ("expected array or string", program("print(1[0]);")),
@@ -81,6 +83,13 @@ fn main() -> int {
     print(len(remove(groups, 1)));
     print(pop(groups)[0]);
     print(sum([true, false, true]));
+    let ordered: int[] = [4, -2, 4, 0, -9];
+    sort(ordered);
+    print(ordered[0]); print(ordered[1]); print(ordered[2]);
+    print(ordered[3]); print(ordered[4]);
+    let flags: bool[] = [true, false, true, false];
+    sort(flags);
+    print(flags[0]); print(flags[1]); print(flags[2]); print(flags[3]);
     print(false && groups[7][9] == "");
     print(six(1, 2, 3, 4, 5, 6));
     return 0;
@@ -113,7 +122,7 @@ def check(tmp, compilers):
             expected = data
         assert data == expected, "stage 0 and stage 1 disagree"
         run(os.environ.get("CC", "cc"), "-o", exe, asm, "runtime/runtime.c")
-        assert run(exe) == "35\nłapka\ntrue\n0\ntail\n2\nfalse\n654321\n".encode()
+        assert run(exe) == "35\nłapka\ntrue\n0\ntail\n2\n-9\n-2\n0\n4\n4\nfalse\nfalse\ntrue\ntrue\nfalse\n654321\n".encode()
         for error, source in bad:
             src.write_text(source)
             run(compiler, src, "-o", asm, error=error)

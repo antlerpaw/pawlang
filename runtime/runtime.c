@@ -368,6 +368,15 @@ void paw_array_reverse(PawArray *a) {
         j--;
     }
 }
+static int paw_long_cmp(const void *pa, const void *pb);
+void paw_array_sort(PawArray *a) {
+    /* sort(arr) builtin: sort an int[] or bool[] in place in
+     * ascending numeric order. qsort's comparator uses relational
+     * comparisons, avoiding subtraction overflow. Empty arrays are
+     * no-ops; null arrays panic like reverse. */
+    paw_array_check_live(a, "sort");
+    qsort(a->data, (size_t)a->len, sizeof(long), paw_long_cmp);
+}
 long paw_array_contains(PawArray *a, long v) {
     /* contains(arr, v) builtin: true if some element equals v.
      * Word equality: int/bool by value, nested arrays by identity.

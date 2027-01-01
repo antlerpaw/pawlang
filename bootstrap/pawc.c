@@ -476,6 +476,7 @@ static const Builtin builtins[] = {
     { "remove", "ai", -1, "paw_array_remove" },
     { "insert", "aie", 0, "paw_array_insert" },
     { "reverse", "a", 0, "paw_array_reverse" },
+    { "sort", "n", 0, "paw_array_sort" },
     { "contains", "ae", 3, "paw_array_contains" },
     { "index_of", "ae", 1, "paw_array_index_of" },
     { "count", "ae", 1, "paw_array_count" },

@@ -69,6 +69,9 @@ fn main() -> int {
   `0..len(arr)` or a null array panics), `reverse(arr)`
   (reverses in place, any element type; empty and
   single-element arrays are no-ops, a null array panics),
+  `sort(arr)` (sorts an `int[]` or `bool[]` in place in
+  ascending numeric order; empty arrays are no-ops, a null
+  array panics, and other element types are rejected),
   `contains(arr, value)` (returns `bool`; membership test,
   `string[]` compares contents like `==`, other element
   types compare by value and nested arrays by identity;

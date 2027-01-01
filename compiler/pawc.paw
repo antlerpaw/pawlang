@@ -588,6 +588,7 @@ fn init_builtins() -> void {
     builtin("remove", "ai", -1, "paw_array_remove");
     builtin("insert", "aie", 0, "paw_array_insert");
     builtin("reverse", "a", 0, "paw_array_reverse");
+    builtin("sort", "n", 0, "paw_array_sort");
     builtin("contains", "ae", 3, "paw_array_contains");
     builtin("index_of", "ae", 1, "paw_array_index_of");
     builtin("count", "ae", 1, "paw_array_count");
