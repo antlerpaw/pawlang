@@ -418,9 +418,17 @@ fn publish_diagnostics(uri: string, text: string) -> void {
         diagnostics(text) + "}}");
 }
 
-// Offset of (line, character) in text; character counts bytes,
-// which matches ASCII source (LSP counts UTF-16 units; close enough
-// for PawLang sources, noted in README).
+// UTF-8 continuation bytes start with 10xxxxxx. PawLang strings and
+// LSP documents are byte strings, while LSP positions count UTF-16 units.
+fn utf8_units_at(text: string, i: int) -> int {
+    let c: int = char_at(text, i);
+    if (c < 128) { return 1; }
+    if (c >= 240) { return 2; }
+    if (c >= 128 && c < 192) { return 0; }
+    return 1;
+}
+
+// Convert an LSP (line, UTF-16 character) position to a byte offset.
 fn offset_at(text: string, want_line: int, want_col: int) -> int {
     let i: int = 0;
     let line: int = 0;
@@ -428,7 +436,14 @@ fn offset_at(text: string, want_line: int, want_col: int) -> int {
         if (char_at(text, i) == 10) { line = line + 1; }
         i = i + 1;
     }
-    return i + want_col;
+    let col: int = 0;
+    while (i < len(text) && char_at(text, i) != 10 && col < want_col) {
+        let units: int = utf8_units_at(text, i);
+        if (units > 0 && col + units > want_col) { return i; }
+        col = col + units;
+        i = i + 1;
+    }
+    return i;
 }
 
 fn word_at(text: string, offset: int) -> string {

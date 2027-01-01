@@ -72,6 +72,22 @@ r = recv()
 assert r["result"]["uri"] == uri, r
 assert r["result"]["range"]["start"] == {"line": 0, "character": 3}, r
 
+# LSP character positions count UTF-16 units, not UTF-8 bytes. Exercise a
+# supplementary code point and a multibyte BMP character before the symbol.
+unicode_doc = ("fn fib(n: int) -> int { return n; }\n"
+               "fn main() -> int { let s: string = \"🐾é\"; print(fib(1)); return 0; }\n")
+send({"jsonrpc": "2.0", "method": "textDocument/didChange",
+      "params": {"textDocument": {"uri": uri, "version": 20},
+                 "contentChanges": [{"text": unicode_doc}]}})
+r = recv()
+assert r["params"]["diagnostics"] == [], r
+fib_col = len('fn main() -> int { let s: string = "') + 3 + len('"; print(')
+send({"jsonrpc": "2.0", "id": 20, "method": "textDocument/definition",
+      "params": {"textDocument": {"uri": uri},
+                 "position": {"line": 1, "character": fib_col}}})
+r = recv()
+assert r["result"]["range"]["start"] == {"line": 0, "character": 3}, r
+
 # completion includes builtins and document functions
 send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
       "params": {"textDocument": {"uri": uri},
