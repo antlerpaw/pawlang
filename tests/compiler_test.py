@@ -71,9 +71,16 @@ bad = [
 ]
 
 good = """
+fn join(parts: string[], separator: string) -> string {
+    let out: string = ""; let i: int = 0;
+    while (i < len(parts)) {
+        if (i > 0) { out = out + separator; }
+        out = out + parts[i]; i = i + 1;
+    }
+    return out;
+}
 fn split_limit(text: string, delimiter: string, limit: int) -> string[] {
-    let parts: string[] = [];
-    let n: int = len(text); let d: int = len(delimiter);
+    let parts: string[] = []; let n: int = len(text); let d: int = len(delimiter);
     if (d == 0) { push(parts, text); return parts; }
     let start: int = 0; let count: int = 0; let i: int = 0;
     while (i + d <= n && (limit <= 0 || count + 1 < limit)) {
@@ -82,8 +89,7 @@ fn split_limit(text: string, delimiter: string, limit: int) -> string[] {
             i = i + d; start = i; count = count + 1;
         } else { i = i + 1; }
     }
-    push(parts, substr(text, start, n - start));
-    return parts;
+    push(parts, substr(text, start, n - start)); return parts;
 }
 let flag: bool = !false;
 let offset: int = -7;
@@ -110,6 +116,9 @@ fn main() -> int {
     print(len(fields)); print(fields[0]); print(fields[1]); print(fields[2]);
     print(len(split_limit("paw", "", 0)));
     print(len(split_limit("a,b,c", ",", 0)));
+    print("<" + join([], ",") + ">");
+    print(join(["", "oak", "paw", ""], "::"));
+    print(join(["a", "b", "c"], ""));
     return 0;
 }
 fn six(a:int,b:int,c:int,d:int,e:int,f:int) -> int {
@@ -140,7 +149,7 @@ def check(tmp, compilers):
             expected = data
         assert data == expected, "stage 0 and stage 1 disagree"
         run(os.environ.get("CC", "cc"), "-o", exe, asm, "runtime/runtime.c")
-        assert run(exe) == "35\nłapka\ntrue\n0\ntail\n2\n-9\n-2\n0\n4\n4\nfalse\nfalse\ntrue\ntrue\nfalse\n654321\n3\na\n\nb,c\n1\n3\n".encode()
+        assert run(exe) == "35\nłapka\ntrue\n0\ntail\n2\n-9\n-2\n0\n4\n4\nfalse\nfalse\ntrue\ntrue\nfalse\n654321\n3\na\n\nb,c\n1\n3\n<>\n::oak::paw::\nabc\n".encode()
         for error, source in bad:
             src.write_text(source)
             run(compiler, src, "-o", asm, error=error)

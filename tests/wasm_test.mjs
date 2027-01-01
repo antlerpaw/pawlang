@@ -1114,6 +1114,7 @@ check("strings main log matches x86-64 parity output", () => {
     "hi debil i pedal!", "110", "", "antler/paw/labs", "one,two!",
     "z-b-c:3", "10", "98", "99", "world", "end", "AB", "0",
     "0 -42 2000000000", "-123", "60:abcd:gh", "3:a::b,c", "1", "3",
+    "<>", "::oak::paw::", "abc",
     "eq ok", "3", "3"]);
 });
 check("string null reads as empty, concat with null", () => {

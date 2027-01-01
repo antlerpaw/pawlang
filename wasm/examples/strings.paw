@@ -14,35 +14,27 @@ fn greet(name: string) -> string {
     return "hi " + name + "!";
 }
 
-fn join(words: string[], sep: string) -> string {
+fn join(parts: string[], separator: string) -> string {
     let out: string = "";
     let i: int = 0;
-    while (i < len(words)) {
-        if (i > 0) { out = out + sep; }
-        out = out + words[i];
+    while (i < len(parts)) {
+        if (i > 0) { out = out + separator; }
+        out = out + parts[i];
         i = i + 1;
     }
     return out;
 }
-
 fn split_limit(text: string, delimiter: string, limit: int) -> string[] {
-    let parts: string[] = [];
-    let n: int = len(text);
-    let d: int = len(delimiter);
+    let parts: string[] = []; let n: int = len(text); let d: int = len(delimiter);
     if (d == 0) { push(parts, text); return parts; }
-    let start: int = 0;
-    let count: int = 0;
-    let i: int = 0;
+    let start: int = 0; let count: int = 0; let i: int = 0;
     while (i + d <= n && (limit <= 0 || count + 1 < limit)) {
         if (substr(text, i, d) == delimiter) {
             push(parts, substr(text, start, i - start));
-            i = i + d;
-            start = i;
-            count = count + 1;
+            i = i + d; start = i; count = count + 1;
         } else { i = i + 1; }
     }
-    push(parts, substr(text, start, n - start));
-    return parts;
+    push(parts, substr(text, start, n - start)); return parts;
 }
 
 fn make_words() -> string[] {
@@ -116,6 +108,9 @@ fn main() -> int {
     print(int_to_str(len(limited)) + ":" + limited[0] + ":" + limited[1] + ":" + limited[2]);
     print(int_to_str(len(split_limit("paw", "", 0))));
     print(int_to_str(len(split_limit("a,b,c", ",", 0))));
+    print("<" + join([], ",") + ">");
+    print(join(["", "oak", "paw", ""], "::"));
+    print(join(["a", "b", "c"], ""));
     if ("ab" + "c" == "abc" && "abc" != "abd") {
         print("eq ok");
     }

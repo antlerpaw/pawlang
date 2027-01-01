@@ -30,6 +30,19 @@ fn split_limit(text: string, delimiter: string, limit: int) -> string[] {
     return parts;
 }
 
+// Join string values with a separator. Empty arrays produce an empty
+// string; empty elements and separators are preserved byte-for-byte.
+fn join(parts: string[], separator: string) -> string {
+    let out: string = "";
+    let i: int = 0;
+    while (i < len(parts)) {
+        if (i > 0) { out = out + separator; }
+        out = out + parts[i];
+        i = i + 1;
+    }
+    return out;
+}
+
 // ---------- 16 colors (TempleOS palette, closed set) ----------
 // Index wraps modulo 16, same as the interpreter resolve_color.
 // TempleOS Paw draws only with pal16, so exactly-16-colors is a
