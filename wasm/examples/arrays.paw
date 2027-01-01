@@ -1968,6 +1968,40 @@ fn countlt_null() -> int {
     return countlt(fresh, 0);
 }
 
+fn counteq_edges() -> int {
+    let xs: int[] = [-2147483647 - 1, -1, 0, 2147483647];
+    return counteq(xs, 0);
+}
+fn counteq_bool_true() -> int {
+    let xs: bool[] = [true, false, true];
+    return counteq(xs, 1);
+}
+fn counteq_bool_false() -> int {
+    let xs: bool[] = [true, false, true];
+    return counteq(xs, 0);
+}
+fn counteq_empty() -> int {
+    let xs: int[] = [];
+    return counteq(xs, 0);
+}
+fn counteq_int_min() -> int {
+    let xs: int[] = [-2147483647 - 1, 0];
+    return counteq(xs, -2147483647 - 1);
+}
+fn counteq_int_max() -> int {
+    let xs: int[] = [-1, 2147483647];
+    return counteq(xs, 2147483647);
+}
+fn counteq_original() -> int {
+    let xs: int[] = [4, 2, 1];
+    let n: int = counteq(xs, 2);
+    return n * 1000 + xs[0] * 100 + xs[1] * 10 + xs[2];
+}
+fn counteq_null() -> int {
+    let xs: int[];
+    return counteq(xs, 0);
+}
+
 fn countabs_sign() -> int {
     let xs: int[] = [-3, 3, -5, 5, 3];
     return countabs(xs, -3);
@@ -3186,5 +3220,6 @@ fn main() -> int {
     print(countlt_int_min_threshold());
     print(countlt_int_max_threshold());
     print(countlt_original());
+    print(counteq_edges());
     return 0;
 }

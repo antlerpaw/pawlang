@@ -294,6 +294,9 @@ fn main() -> int {
   `countlt(arr, threshold)` (returns `int`; number of int/bool
   elements strictly less than the signed threshold; bool true
   is `1` and false is `0`; empty is `0`, null panics),
+  `counteq(arr, threshold)` (returns `int`; number of int/bool
+  elements equal to the signed threshold; bool true is `1` and
+  false is `0`; empty is `0`, null panics),
   `containsabs(arr, value)` (returns `bool`; true if
   some element of an `int[]` has absolute value equal
   to `abs(value)`, and of a `bool[]` counting `true`
@@ -662,6 +665,9 @@ fn main() -> int {
   null panikuje.
   `countlt(arr, prog)` zwraca int: liczba elementow int/bool
   mniejszych od signed progu; true=1, false=0; pusta daje 0,
+  null panikuje.
+  `counteq(arr, prog)` zwraca int: liczba elementow int/bool
+  rownych signed progowi; true=1, false=0; pusta daje 0,
   null panikuje.
   `containsabs(arr, wartosc)` zwraca bool: true gdy
   jakis element int[] ma wartosc bezwzgledna rowna

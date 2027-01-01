@@ -92,6 +92,7 @@ for spec in \
   "count_null|pawlang: panic: count on null array" \
   "countgt_null|pawlang: panic: countgt on null array" \
   "countlt_null|pawlang: panic: countlt on null array" \
+  "counteq_null|pawlang: panic: counteq on null array" \
   "sum_null|pawlang: panic: sum on null array" \
   "avg_null|pawlang: panic: avg on null array" \
   "avg_empty|pawlang: panic: avg on empty array" \

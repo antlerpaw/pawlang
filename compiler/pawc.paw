@@ -620,6 +620,7 @@ fn init_builtins() -> void {
     builtin("countabs", "ni", 1, "paw_array_countabs");
     builtin("countgt", "ni", 1, "paw_array_countgt");
     builtin("countlt", "ni", 1, "paw_array_countlt");
+    builtin("counteq", "ni", 1, "paw_array_counteq");
     builtin("containsabs", "ni", 3, "paw_array_containsabs");
     builtin("indexofabs", "ni", 1, "paw_array_indexofabs");
     builtin("lastindexofabs", "ni", 1, "paw_array_lastindexofabs");

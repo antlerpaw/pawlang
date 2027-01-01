@@ -479,7 +479,7 @@ check("arrays main log matches x86-64 parity output", () => {
     "1073741824", "0", "97053",
     "2", "0", "0", "1", "0", "1", "0", "0", "0", "0",
     "1073741823", "1073741824", "0", "0", "97053",
-    "2", "1", "0", "0", "3", "2381"]);
+    "2", "1", "0", "0", "3", "2381", "1"]);
 });
 check("array growth past cap 8 keeps every element", () =>
   assert.equal(arrays.ex.growth_sum(1000), 499500 * 1000 + 1000));
@@ -923,6 +923,16 @@ check("countlt thresholds/bool/empty/original/null trap", () => {
   assert.equal(arrays.ex.countlt_int_max_threshold(), 3);
   assert.equal(arrays.ex.countlt_original(), 2381);
   assert.throws(() => arrays.ex.countlt_null(), WebAssembly.RuntimeError);
+});
+check("counteq thresholds/bool/empty/original/null trap", () => {
+  assert.equal(arrays.ex.counteq_edges(), 1);
+  assert.equal(arrays.ex.counteq_bool_true(), 2);
+  assert.equal(arrays.ex.counteq_bool_false(), 1);
+  assert.equal(arrays.ex.counteq_empty(), 0);
+  assert.equal(arrays.ex.counteq_int_min(), 1);
+  assert.equal(arrays.ex.counteq_int_max(), 1);
+  assert.equal(arrays.ex.counteq_original(), 1421);
+  assert.throws(() => arrays.ex.counteq_null(), WebAssembly.RuntimeError);
 });
 check("containsabs basic/sign/negative/bool/bool-false/empty/single/zero/no-match/int-min-match/int-min-vs-int-max/int-max-match/orig, null trap", () => {
   assert.equal(arrays.ex.containsabs_test(), 1);
