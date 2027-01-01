@@ -649,7 +649,7 @@ fn is_host_builtin(n: string) -> bool {
            n == "minabs" || n == "argmin" ||
            n == "argmax" || n == "argmaxabs" || n == "argminabs" ||
            n == "medianabs" || n == "modeabs" || n == "rangeabs" ||
-           n == "productabs" || n == "uniqueabs" || n == "countabs" || n == "countgt" ||
+           n == "productabs" || n == "uniqueabs" || n == "countabs" || n == "countgt" || n == "countlt" ||
            n == "containsabs" || n == "indexofabs" || n == "lastindexofabs" ||
            n == "varianceabs" || n == "stddevabs" || n == "rmsabs" ||
            n == "sumsqabs" || n == "midrangeabs" || n == "meandevabs" ||
@@ -704,7 +704,7 @@ fn expr_type(e: int) -> int {
             n == "minabs" || n == "argmin" ||
            n == "argmax" || n == "argmaxabs" || n == "argminabs" ||
             n == "medianabs" || n == "modeabs" || n == "rangeabs" ||
-            n == "productabs" || n == "uniqueabs" || n == "countabs" || n == "countgt" || n == "indexofabs" ||
+            n == "productabs" || n == "uniqueabs" || n == "countabs" || n == "countgt" || n == "countlt" || n == "indexofabs" ||
             n == "lastindexofabs" || n == "varianceabs" || n == "stddevabs" || n == "rmsabs" ||
             n == "sumsqabs" || n == "midrangeabs" || n == "meandevabs" ||
             n == "madabs" || n == "char_at" ||
@@ -1237,6 +1237,18 @@ fn gen_call(e: int) -> void {
         }
         gen_args(node_a[e]);
         emit("    call $__arr_countgt");
+        return;
+    }
+    if (n == "countlt") {
+        if (node_a[e] < 0 ||
+            (expr_type(node_a[e]) != 11 && expr_type(node_a[e]) != 13) ||
+            node_next[node_a[e]] < 0 ||
+            expr_type(node_next[node_a[e]]) != 1 ||
+            node_next[node_next[node_a[e]]] >= 0) {
+            die("wasm backend: countlt(array, threshold) needs one int or bool array and one int threshold");
+        }
+        gen_args(node_a[e]);
+        emit("    call $__arr_countlt");
         return;
     }
     if (n == "containsabs") {
@@ -5248,6 +5260,19 @@ fn gen_runtime() -> void {
         "local.get 2", "i32.const 1", "i32.add", "local.set 2",
         "br 0", "end", "end",
         "local.get 3", "return", "  )",
+        "  (; countlt: count of signed elements < threshold, bool true=1 false=0, empty 0, null trap ;)",
+        "  (func $__arr_countlt (param i32 i32) (result i32)",
+        "    (local i32 i32 i32)",
+        "local.get 0", "i32.eqz", "if", "unreachable", "end",
+        "i32.const 0", "local.set 2", "i32.const 0", "local.set 3",
+        "block", "loop",
+        "local.get 2", "local.get 0", "i32.load", "i32.ge_s", "br_if 1",
+        "local.get 0", "i32.const 8", "i32.add", "i32.load",
+        "local.get 2", "i32.const 4", "i32.mul", "i32.add", "i32.load",
+        "local.get 1", "i32.lt_s", "if",
+        "local.get 3", "i32.const 1", "i32.add", "local.set 3", "end",
+        "local.get 2", "i32.const 1", "i32.add", "local.set 2",
+        "br 0", "end", "end", "local.get 3", "return", "  )",
         "  (; countabs: count of abs(x)==abs(value), abs in i64 so abs(INT_MIN)=2147483648 stays distinct from INT_MAX, -3 and 3 match 3 and -3, bool true=1 false=0 so value -1 counts trues, original never reordered, empty 0, null trap ;)",
         "  (func $__arr_countabs (param i32 i32) (result i32)",
         "    (local i32 i32 i64 i64)",

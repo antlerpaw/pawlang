@@ -1938,6 +1938,36 @@ fn countgt_int_max_threshold() -> int {
     return countgt(xs, 2147483647);
 }
 
+fn countlt_edges() -> int {
+    let xs: int[] = [-2147483647 - 1, -1, 0, 2147483647];
+    return countlt(xs, 0);
+}
+fn countlt_bool() -> int {
+    let flags: bool[] = [true, false, true];
+    return countlt(flags, 1);
+}
+fn countlt_empty() -> int {
+    let xs: int[] = [];
+    return countlt(xs, 2147483647);
+}
+fn countlt_int_min_threshold() -> int {
+    let xs: int[] = [-2147483647 - 1, -1, 0, 2147483647];
+    return countlt(xs, -2147483647 - 1);
+}
+fn countlt_int_max_threshold() -> int {
+    let xs: int[] = [-2147483647 - 1, -1, 0, 2147483647];
+    return countlt(xs, 2147483647);
+}
+fn countlt_original() -> int {
+    let xs: int[] = [4, -2, 1];
+    let n: int = countlt(xs, 2);
+    return n * 1000 + xs[0] * 100 + xs[1] * 10 + xs[2];
+}
+fn countlt_null() -> int {
+    let fresh: int[];
+    return countlt(fresh, 0);
+}
+
 fn countabs_sign() -> int {
     let xs: int[] = [-3, 3, -5, 5, 3];
     return countabs(xs, -3);
@@ -3150,5 +3180,11 @@ fn main() -> int {
     print(madabs_int_min_single());
     print(madabs_int_min_pair());
     print(madabs_original());
+    print(countlt_edges());
+    print(countlt_bool());
+    print(countlt_empty());
+    print(countlt_int_min_threshold());
+    print(countlt_int_max_threshold());
+    print(countlt_original());
     return 0;
 }

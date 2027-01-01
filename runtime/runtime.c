@@ -419,6 +419,14 @@ long paw_array_countgt(PawArray *a, long v) {
         if (a->data[i] > v) n++;
     return n;
 }
+long paw_array_countlt(PawArray *a, long v) {
+    /* countlt(arr, threshold): number of int/bool elements < threshold. */
+    paw_array_check_live(a, "countlt");
+    long n = 0;
+    for (long i = 0; i < a->len; i++)
+        if (a->data[i] < v) n++;
+    return n;
+}
 long paw_array_count_str(PawArray *a, const char *v) {
     /* count on string[] compares contents, like contains. */
     paw_array_check_live(a, "count");

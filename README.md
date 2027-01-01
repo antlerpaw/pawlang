@@ -291,6 +291,9 @@ fn main() -> int {
   `countgt(arr, threshold)` (returns `int`; number of int/bool
   elements strictly greater than the signed threshold; bool true
   is `1` and false is `0`; empty is `0`, null panics),
+  `countlt(arr, threshold)` (returns `int`; number of int/bool
+  elements strictly less than the signed threshold; bool true
+  is `1` and false is `0`; empty is `0`, null panics),
   `containsabs(arr, value)` (returns `bool`; true if
   some element of an `int[]` has absolute value equal
   to `abs(value)`, and of a `bool[]` counting `true`
@@ -656,6 +659,9 @@ fn main() -> int {
   null panika, jak count.
   `countgt(arr, prog)` zwraca int: liczba elementow int/bool
   wiekszych od signed progu; true=1, false=0; pusta daje 0,
+  null panikuje.
+  `countlt(arr, prog)` zwraca int: liczba elementow int/bool
+  mniejszych od signed progu; true=1, false=0; pusta daje 0,
   null panikuje.
   `containsabs(arr, wartosc)` zwraca bool: true gdy
   jakis element int[] ma wartosc bezwzgledna rowna
@@ -1138,7 +1144,7 @@ if/else, while, recursion, bitwise operators, line-based
 `beep`, `timer_now_s`, `timer_ms`, `str_ptr`. Arrays work too,
 nested included (`int[][]`, `string[][]`, `bool[][]`, deeper):
 literals, index read/write at every level, `len`,
-`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`/`rmsabs`/`sumsqabs`/`midrangeabs`/`meandevabs`/`madabs`
+`push`/`pop`/`remove`/`insert`/`reverse`/`contains`/`index_of`/`count`/`sum`/`avg`/`median`/`product`/`min`/`max`/`range`/`mode`/`unique`/`variance`/`stddev`/`rms`/`sumsq`/`sumabs`/`meanabs`/`maxabs`/`minabs`/`argmin`/`argmax`/`argmaxabs`/`argminabs`/`medianabs`/`modeabs`/`rangeabs`/`productabs`/`uniqueabs`/`countabs`/`countgt`/`countlt`/`containsabs`/`indexofabs`/`lastindexofabs`/`varianceabs`/`stddevabs`/`rmsabs`/`sumsqabs`/`midrangeabs`/`meandevabs`/`madabs`
 (`pop`/`remove`
 return the element type; `remove` shifts left, `insert`
 shifts right and appends at `i == len`, `reverse` reverses
