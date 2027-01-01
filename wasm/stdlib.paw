@@ -7,6 +7,30 @@
 // Design: docs/PRETTY-PAWLANG.md.
 
 // ---------- 16 colors (TempleOS palette, closed set) ----------
+// Split on a non-empty delimiter. A positive limit caps the number of
+// returned pieces; the final piece keeps any remaining delimiters.
+// Empty delimiters return the input as one piece to guarantee progress.
+fn split_limit(text: string, delimiter: string, limit: int) -> string[] {
+    let parts: string[] = [];
+    let n: int = len(text);
+    let d: int = len(delimiter);
+    if (d == 0) { push(parts, text); return parts; }
+    let start: int = 0;
+    let count: int = 0;
+    let i: int = 0;
+    while (i + d <= n && (limit <= 0 || count + 1 < limit)) {
+        if (substr(text, i, d) == delimiter) {
+            push(parts, substr(text, start, i - start));
+            i = i + d;
+            start = i;
+            count = count + 1;
+        } else { i = i + 1; }
+    }
+    push(parts, substr(text, start, n - start));
+    return parts;
+}
+
+// ---------- 16 colors (TempleOS palette, closed set) ----------
 // Index wraps modulo 16, same as the interpreter resolve_color.
 // TempleOS Paw draws only with pal16, so exactly-16-colors is a
 // testable guarantee. Pawverse may also use mix_color freely.

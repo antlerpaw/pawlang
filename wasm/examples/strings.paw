@@ -25,6 +25,26 @@ fn join(words: string[], sep: string) -> string {
     return out;
 }
 
+fn split_limit(text: string, delimiter: string, limit: int) -> string[] {
+    let parts: string[] = [];
+    let n: int = len(text);
+    let d: int = len(delimiter);
+    if (d == 0) { push(parts, text); return parts; }
+    let start: int = 0;
+    let count: int = 0;
+    let i: int = 0;
+    while (i + d <= n && (limit <= 0 || count + 1 < limit)) {
+        if (substr(text, i, d) == delimiter) {
+            push(parts, substr(text, start, i - start));
+            i = i + d;
+            start = i;
+            count = count + 1;
+        } else { i = i + 1; }
+    }
+    push(parts, substr(text, start, n - start));
+    return parts;
+}
+
 fn make_words() -> string[] {
     let ws: string[] = [];
     push(ws, "one");
@@ -92,6 +112,10 @@ fn main() -> int {
         int_to_str(2000000000));
     print(str_to_int("  -123x") + str_to_int("nope"));
     print(growth_test(60));
+    let limited: string[] = split_limit("a,,b,c", ",", 3);
+    print(int_to_str(len(limited)) + ":" + limited[0] + ":" + limited[1] + ":" + limited[2]);
+    print(int_to_str(len(split_limit("paw", "", 0))));
+    print(int_to_str(len(split_limit("a,b,c", ",", 0))));
     if ("ab" + "c" == "abc" && "abc" != "abd") {
         print("eq ok");
     }

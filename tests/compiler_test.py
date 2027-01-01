@@ -71,6 +71,20 @@ bad = [
 ]
 
 good = """
+fn split_limit(text: string, delimiter: string, limit: int) -> string[] {
+    let parts: string[] = [];
+    let n: int = len(text); let d: int = len(delimiter);
+    if (d == 0) { push(parts, text); return parts; }
+    let start: int = 0; let count: int = 0; let i: int = 0;
+    while (i + d <= n && (limit <= 0 || count + 1 < limit)) {
+        if (substr(text, i, d) == delimiter) {
+            push(parts, substr(text, start, i - start));
+            i = i + d; start = i; count = count + 1;
+        } else { i = i + 1; }
+    }
+    push(parts, substr(text, start, n - start));
+    return parts;
+}
 let flag: bool = !false;
 let offset: int = -7;
 fn main() -> int {
@@ -92,6 +106,10 @@ fn main() -> int {
     print(flags[0]); print(flags[1]); print(flags[2]); print(flags[3]);
     print(false && groups[7][9] == "");
     print(six(1, 2, 3, 4, 5, 6));
+    let fields: string[] = split_limit("a,,b,c", ",", 3);
+    print(len(fields)); print(fields[0]); print(fields[1]); print(fields[2]);
+    print(len(split_limit("paw", "", 0)));
+    print(len(split_limit("a,b,c", ",", 0)));
     return 0;
 }
 fn six(a:int,b:int,c:int,d:int,e:int,f:int) -> int {
@@ -122,7 +140,7 @@ def check(tmp, compilers):
             expected = data
         assert data == expected, "stage 0 and stage 1 disagree"
         run(os.environ.get("CC", "cc"), "-o", exe, asm, "runtime/runtime.c")
-        assert run(exe) == "35\nłapka\ntrue\n0\ntail\n2\n-9\n-2\n0\n4\n4\nfalse\nfalse\ntrue\ntrue\nfalse\n654321\n".encode()
+        assert run(exe) == "35\nłapka\ntrue\n0\ntail\n2\n-9\n-2\n0\n4\n4\nfalse\nfalse\ntrue\ntrue\nfalse\n654321\n3\na\n\nb,c\n1\n3\n".encode()
         for error, source in bad:
             src.write_text(source)
             run(compiler, src, "-o", asm, error=error)
