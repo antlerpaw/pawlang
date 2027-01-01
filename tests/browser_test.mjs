@@ -499,3 +499,23 @@ check2("CSS structural pseudo nth/not/root/link/of-type", () => {
   assert.equal(ex.browser_node_bold(at("emptyhas")), 0);
 });
 console.log("browser pseudo tests done, extra total: " + extra);
+check2("URL resolution handles references and dot segments", () => {
+  const base = "https://example.com/a/b/page.html?old=1#top";
+  setUrl(base);
+  const resolve = (href) => {
+    const bytes = new TextEncoder().encode(href + "\0");
+    const ptr = ex.browser_input_ptr() + ex.browser_input_cap();
+    new Uint8Array(memory.buffer).set(bytes, ptr);
+    return cstr(ex.browser_resolve(ptr));
+  };
+  assert.equal(resolve("next.html"), "https://example.com/a/b/next.html");
+  assert.equal(resolve("../c/./item/../end?q=2#part"),
+    "https://example.com/a/c/end?q=2#part");
+  assert.equal(resolve("/root/../index"),
+    "https://example.com/index");
+  assert.equal(resolve("?new=2"), "https://example.com/a/b/page.html?new=2");
+  assert.equal(resolve("#part"), "https://example.com/a/b/page.html?old=1#part");
+  assert.equal(resolve("//cdn.example/x"), "https://cdn.example/x");
+  assert.equal(resolve("paw://home"), "paw://home");
+});
+console.log("browser URL tests done, extra total: " + extra);

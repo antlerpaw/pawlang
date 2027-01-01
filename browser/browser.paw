@@ -854,47 +854,94 @@ fn origin_of(url: string) -> string {
     return substr(url, 0, slash);
 }
 
+fn url_without_suffix(url: string) -> string {
+    let cut: int = len(url);
+    let q: int = find_sub(url, "?", 0);
+    let h: int = find_sub(url, "#", 0);
+    if (q >= 0 && q < cut) { cut = q; }
+    if (h >= 0 && h < cut) { cut = h; }
+    return substr(url, 0, cut);
+}
+
+fn url_without_fragment(url: string) -> string {
+    let h: int = find_sub(url, "#", 0);
+    if (h < 0) { return url; }
+    return substr(url, 0, h);
+}
+
+// Resolve a reference against an absolute HTTP(S) or paw:// URL.
+// Handles authority-relative, root-relative, path-relative,
+// query-only and fragment-only references, plus dot segments.
 fn resolve_url(base: string, href0: string) -> string {
     let href: string = trim(href0);
     if (len(href) == 0) { return base; }
-    if (char_at(href, 0) == 35) { return base; } // #fragment
-    if (starts_with(href, "http://") == 1) { return href; }
-    if (starts_with(href, "https://") == 1) { return href; }
-    if (starts_with(href, "paw://") == 1) { return href; }
+    if (starts_with(href, "http://") == 1 ||
+        starts_with(href, "https://") == 1 ||
+        starts_with(href, "paw://") == 1) { return href; }
+    let scheme_end: int = find_sub(base, "://", 0);
     if (starts_with(href, "//") == 1) {
-        let p: int = find_sub(base, "://", 0);
-        if (p > 0) { return substr(base, 0, p) + ":" + href; }
+        if (scheme_end > 0) {
+            return substr(base, 0, scheme_end) + ":" + href;
+        }
         return "https:" + href;
     }
-    if (char_at(href, 0) == 47) { return origin_of(base) + href; }
-    // relative to the directory of base
-    let dir: string = origin_of(base) + "/";
-    let p2: int = find_sub(base, "://", 0);
-    if (p2 >= 0) {
+    let origin: string = origin_of(base);
+    let base_clean: string = url_without_suffix(base);
+    if (char_at(href, 0) == 35) {
+        return url_without_fragment(base) + href;
+    }
+    if (char_at(href, 0) == 63) { return base_clean + href; }
+
+    let ref_path: string = href;
+    let suffix: string = "";
+    let q: int = find_sub(href, "?", 0);
+    let h: int = find_sub(href, "#", 0);
+    let cut: int = len(href);
+    if (q >= 0 && q < cut) { cut = q; }
+    if (h >= 0 && h < cut) { cut = h; }
+    ref_path = substr(href, 0, cut);
+    suffix = substr(href, cut, len(href) - cut);
+
+    let path: string = "";
+    if (char_at(ref_path, 0) == 47) { path = ref_path; }
+    else {
+        let bp: int = find_sub(base_clean, "://", 0) + 3;
         let last: int = -1;
-        let i: int = p2 + 3;
-        while (i < len(base)) {
-            if (char_at(base, i) == 47) { last = i; }
+        let i: int = bp;
+        while (i < len(base_clean)) {
+            if (char_at(base_clean, i) == 47) { last = i; }
             i = i + 1;
         }
-        if (last > p2 + 2) { dir = substr(base, 0, last + 1); }
+        let dir: string = origin + "/";
+        if (last >= 0) { dir = substr(base_clean, 0, last + 1); }
+        path = substr(dir, len(origin), len(dir) - len(origin)) + ref_path;
     }
-    while (starts_with(href, "../") == 1) {
-        href = substr(href, 3, len(href) - 3);
-        // strip one directory level off dir (keep origin)
-        let trimmed: string = substr(dir, 0, len(dir) - 1);
-        let last2: int = -1;
-        let i2: int = 0;
-        while (i2 < len(trimmed)) {
-            if (char_at(trimmed, i2) == 47) { last2 = i2; }
-            i2 = i2 + 1;
+
+    let parts: string[] = [];
+    let start: int = 1;
+    let i: int = 1;
+    while (i <= len(path)) {
+        if (i == len(path) || char_at(path, i) == 47) {
+            let part: string = substr(path, start, i - start);
+            if (part == "..") {
+                if (len(parts) > 0) { let gone: string = pop(parts); }
+            } else { if (part != ".") { push(parts, part); } }
+            start = i + 1;
         }
-        if (last2 > 0) { dir = substr(trimmed, 0, last2 + 1); }
+        i = i + 1;
     }
-    if (starts_with(href, "./") == 1) {
-        href = substr(href, 2, len(href) - 2);
+    let normalized: string = "/";
+    let j: int = 0;
+    while (j < len(parts)) {
+        if (j > 0) { normalized = normalized + "/"; }
+        normalized = normalized + parts[j];
+        j = j + 1;
     }
-    return dir + href;
+    if (len(path) > 1 && char_at(path, len(path) - 1) == 47 &&
+        char_at(normalized, len(normalized) - 1) != 47) {
+        normalized = normalized + "/";
+    }
+    return origin + normalized + suffix;
 }
 
 // ---------- rendering ----------
