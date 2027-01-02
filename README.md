@@ -1424,6 +1424,13 @@ stdout and the files both runs leave behind. That completes the
 native builtin set on wasm; a host that cannot do files/exec
 does not provide the imports and such modules fail to load.
 
+`lib/strings.paw` provides `trim(s)`, which removes ASCII space and bytes
+9–13 from both ends. It preserves interior bytes and non-ASCII whitespace,
+including UTF-8; null strings behave as empty strings. Wasm programs can
+include it directly (it is also included by `wasm/stdlib.paw`); for native
+programs, prepend its source to the program before compilation, since the
+native compiler does not expand `include` directives.
+
 `wasm/stdlib.paw` is the PawLang scene stdlib games include:
 the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,
 particles, the beep event table with throttling and mute, seeded

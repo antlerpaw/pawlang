@@ -1,0 +1,16 @@
+// String helpers shared by native and wasm programs.
+// Trim ASCII whitespace (space, tab, LF, CR, vertical tab, form feed).
+// Other bytes, including UTF-8 whitespace, are preserved.
+fn trim(s: string) -> string {
+    let start: int = 0;
+    let end: int = len(s);
+    while (start < end && (char_at(s, start) == 32 ||
+           (char_at(s, start) >= 9 && char_at(s, start) <= 13))) {
+        start = start + 1;
+    }
+    while (end > start && (char_at(s, end - 1) == 32 ||
+           (char_at(s, end - 1) >= 9 && char_at(s, end - 1) <= 13))) {
+        end = end - 1;
+    }
+    return substr(s, start, end - start);
+}

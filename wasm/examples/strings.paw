@@ -1,3 +1,5 @@
+include "../../lib/strings.paw";
+
 // strings.paw - string/string[] parity probes for the wasm backend.
 // Plain PawLang only (no host builtins), so the exact same source
 // compiles with the x86-64 backend and with pawc-wasm; main()
@@ -85,6 +87,12 @@ fn chr_oob() -> string {
 
 fn main() -> int {
     print("strings parity");
+    print("<" + trim("") + ">");
+    print("<" + trim(" \t\n\r" + chr(11) + chr(12)) + ">");
+    print("<" + trim(" \t pieczątka \r\n") + ">");
+    print("<" + trim(" a b ") + ">");
+    print("<" + trim(" pies ") + ">");
+    print("<" + trim(gnull) + ">");
     print(greet(gname));
     print(greet("debil" + " i " + "pedal"));
     print(null_test());

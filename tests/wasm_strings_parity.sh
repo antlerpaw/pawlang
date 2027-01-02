@@ -11,7 +11,9 @@ trap 'rm -rf "$tmp"' EXIT
 "$CC" -O2 -Wall -o "$tmp/pawc-bootstrap" bootstrap/pawc.c
 "$tmp/pawc-bootstrap" compiler/pawc.paw -o "$tmp/pawc.s"
 "$CC" -O2 -o "$tmp/pawc" "$tmp/pawc.s" runtime/runtime.c
-"$tmp/pawc" wasm/examples/strings.paw -o "$tmp/strings.s"
+cat lib/strings.paw > "$tmp/strings.paw"
+sed '/^include "..\/..\/lib\/strings.paw";$/d' wasm/examples/strings.paw >> "$tmp/strings.paw"
+"$tmp/pawc" "$tmp/strings.paw" -o "$tmp/strings.s"
 "$CC" -O2 -o "$tmp/strings-native" "$tmp/strings.s" runtime/runtime.c
 "$tmp/strings-native" > "$tmp/native.txt"
 

@@ -104,14 +104,6 @@ fn is_space(c: int) -> int {
     return 0;
 }
 
-fn trim(s: string) -> string {
-    let a: int = 0;
-    let b: int = len(s);
-    while (a < b && is_space(char_at(s, a)) == 1) { a = a + 1; }
-    while (b > a && is_space(char_at(s, b - 1)) == 1) { b = b - 1; }
-    return substr(s, a, b - a);
-}
-
 fn starts_with(s: string, pre: string) -> int {
     if (len(s) < len(pre)) { return 0; }
     if (substr(s, 0, len(pre)) == pre) { return 1; }

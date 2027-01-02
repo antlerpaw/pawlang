@@ -76,7 +76,7 @@ if command -v node >/dev/null 2>&1; then
   echo "== wasm backend + TempleOS Paw bundled games"
   # The WASM build regenerates tracked assets. Keep them in a scratch tree.
   mkdir "$tmp/tree"
-  cp -R bootstrap compiler runtime wasm templeos-paw browser tests "$tmp/tree/"
+  cp -R bootstrap compiler runtime wasm templeos-paw browser tests lib "$tmp/tree/"
   cd "$tmp/tree"
   sh wasm/build.sh
   node tests/wasm_test.mjs

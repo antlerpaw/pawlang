@@ -1110,7 +1110,8 @@ check("array bounds trap like the x86-64 panic", () => {
 const strings = await load("wasm/examples/strings.wasm");
 check("strings main log matches x86-64 parity output", () => {
   assert.equal(strings.ex.main(), 0);
-  assert.deepEqual(strings.log, ["strings parity", "hi paw!",
+  assert.deepEqual(strings.log, ["strings parity", "<>", "<>", "<pieczątka>",
+    "<a b>", "< pies >", "<>", "hi paw!",
     "hi debil i pedal!", "110", "", "antler/paw/labs", "one,two!",
     "z-b-c:3", "10", "98", "99", "world", "end", "AB", "0",
     "0 -42 2000000000", "-123", "60:abcd:gh", "3:a::b,c", "1", "3",

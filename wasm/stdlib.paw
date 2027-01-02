@@ -1,3 +1,5 @@
+include "../lib/strings.paw";
+
 // stdlib.paw - PawLang scene stdlib for the wasm backend.
 // Include it from a game:  include "../wasm/stdlib.paw";
 // Everything here is PawLang compiled to WebAssembly; the JS host
