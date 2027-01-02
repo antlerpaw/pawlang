@@ -14,3 +14,19 @@ fn trim(s: string) -> string {
     }
     return substr(s, start, end - start);
 }
+
+// Repeat complete byte strings up to 4096 bytes; reject larger results.
+fn repeat(s: string, count: int) -> string {
+    let n: int = len(s);
+    if (count <= 0 || n == 0) { return ""; }
+    if (count > 4096 / n) { return ""; }
+    let out: string = "";
+    let chunk: string = s;
+    let remaining: int = count;
+    while (remaining > 0) {
+        if (remaining % 2 == 1) { out = out + chunk; }
+        remaining = remaining / 2;
+        if (remaining > 0) { chunk = chunk + chunk; }
+    }
+    return out;
+}

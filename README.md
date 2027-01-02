@@ -1431,6 +1431,11 @@ include it directly (it is also included by `wasm/stdlib.paw`); for native
 programs, prepend its source to the program before compilation, since the
 native compiler does not expand `include` directives.
 
+`repeat(s, count)` repeats a string, for example `repeat("paw", 3)` returns
+`"pawpawpaw"`. It returns an empty string for a nonpositive count, empty or
+null input, or a result exceeding 4096 bytes. The limit counts UTF-8 bytes,
+and results exactly 4096 bytes long are accepted.
+
 `wasm/stdlib.paw` is the PawLang scene stdlib games include:
 the closed 16-color palette (`pal16`), shapes, `tween`/`pulse`,
 particles, the beep event table with throttling and mute, seeded

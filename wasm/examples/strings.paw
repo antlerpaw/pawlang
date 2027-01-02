@@ -86,6 +86,14 @@ fn chr_oob() -> string {
 }
 
 fn main() -> int {
+    if (repeat("ab", 3) != "ababab") { return 1; }
+    if (repeat("ab", 0) != "" || repeat("ab", -1) != "") { return 1; }
+    if (repeat("", 2000000000) != "" || repeat(gnull, 3) != "") { return 1; }
+    if (repeat("ż", 2) != "żż") { return 1; }
+    let at_limit: string = repeat("ab", 2048);
+    if (len(at_limit) != 4096 || substr(at_limit, 4092, 4) != "abab") { return 1; }
+    if (repeat("ab", 2049) != "" || repeat("ab", 2000000000) != "") { return 1; }
+    if (repeat(at_limit, 1) != at_limit || repeat(at_limit, 2) != "") { return 1; }
     print("strings parity");
     print("<" + trim("") + ">");
     print("<" + trim(" \t\n\r" + chr(11) + chr(12)) + ">");

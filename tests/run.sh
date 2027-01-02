@@ -23,6 +23,13 @@ echo "fixed point OK"
 
 python3 tests/compiler_test.py "$tmp/pawc-bootstrap" "$tmp/pawc"
 
+echo "== shared string helpers (native)"
+cat lib/strings.paw > "$tmp/string-helpers.paw"
+sed '/^include "..\/..\/lib\/strings.paw";$/d' wasm/examples/strings.paw >> "$tmp/string-helpers.paw"
+"$tmp/pawc" "$tmp/string-helpers.paw" -o "$tmp/string-helpers.s"
+"$CC" -O2 -o "$tmp/string-helpers" "$tmp/string-helpers.s" runtime/runtime.c
+"$tmp/string-helpers" > /dev/null
+
 for ex in beacon hello strings swarm-manager fembo swarm-os istripper-playlist sexiarz-tools chomikbox; do
   echo "== example: $ex"
   "$tmp/pawc" "examples/$ex.paw" -o "$tmp/$ex.s"
