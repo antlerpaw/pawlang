@@ -8,9 +8,10 @@ proc = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE,
                         stdout=subprocess.PIPE)
 
 
-def send(obj):
+def send(obj, header=b"Content-Length"):
     body = json.dumps(obj).encode()
-    proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    proc.stdin.write(b"Content-Type: application/vscode-jsonrpc; charset=utf-8\r\n"
+                     + header + b": %d\r\n\r\n" % len(body) + body)
     proc.stdin.flush()
 
 
@@ -29,14 +30,15 @@ def recv():
 
 
 send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-      "params": {"capabilities": {}}})
+      "params": {"capabilities": {}}}, header=b"cOnTeNt-LeNgTh")
 r = recv()
 assert r["id"] == 1, r
 caps = r["result"]["capabilities"]
 assert caps["hoverProvider"] and caps["definitionProvider"], caps
 assert r["result"]["serverInfo"]["name"] == "paw-lsp", r
 
-send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+send({"jsonrpc": "2.0", "method": "initialized", "params": {}},
+     header=b"content-length")
 
 doc = ("fn fib(n: int) -> int {\n"
        "    return fib(n);\n"

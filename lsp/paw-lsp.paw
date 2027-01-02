@@ -637,6 +637,20 @@ fn handle(json: string) -> void {
     }
 }
 
+// LSP header field names are ASCII case-insensitive.
+fn is_content_length_header(header: string) -> bool {
+    let name: string = "content-length:";
+    if (len(header) < len(name)) { return false; }
+    let i: int = 0;
+    while (i < len(name)) {
+        let c: int = char_at(header, i);
+        if (c >= 65 && c <= 90) { c = c + 32; }
+        if (c != char_at(name, i)) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
 fn main() -> int {
     doc_uri = "";
     doc_text = "";
@@ -646,7 +660,7 @@ fn main() -> int {
         let header: string = read_line();
         if (stdin_eof()) { return 0; }
         while (header != "") {
-            if (find_sub(header, "Content-Length:", 0) == 0) {
+            if (is_content_length_header(header)) {
                 content_length = str_to_int(
                     substr(header, 15, len(header) - 15));
             }
